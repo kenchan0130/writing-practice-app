@@ -1,15 +1,13 @@
 {
-  "images": [
+  "images" : [
     {
-      "filename": "run-happy.svg",
-      "idiom": "universal"
+      "filename" : "run-happy.png",
+      "idiom" : "universal",
+      "scale" : "2x"
     }
   ],
-  "info": {
-    "author": "xcode",
-    "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
   }
 }

@@ -1,15 +1,13 @@
 {
-  "images": [
+  "images" : [
     {
-      "filename": "booto.svg",
-      "idiom": "universal"
+      "filename" : "booto.png",
+      "idiom" : "universal",
+      "scale" : "2x"
     }
   ],
-  "info": {
-    "author": "xcode",
-    "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
   }
 }

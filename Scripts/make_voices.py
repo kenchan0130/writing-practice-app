@@ -3,6 +3,8 @@
 
 使い方（VOICEVOX のエンジンを http://localhost:50021 で動かしておく）:
   python3 -I Scripts/make_voices.py Content/Voices/lines.csv App/Mojimachi/Resources/Voices Content/Voices/provenance.csv
+前からある .caf の「free」だけを取り除くとき（声は作り直さない）:
+  python3 -I Scripts/make_voices.py --strip App/Mojimachi/Resources/Voices
 
 lines.csv の列: id, text, style(normal|ochitsuki), reading, aliases
   text      アプリが `VoicePlayer` に渡す文字。字幕にも出る。
@@ -16,7 +18,7 @@ lines.csv の列: id, text, style(normal|ochitsuki), reading, aliases
   1. 声は 猫使ビィ。ノーマル（speaker 58）かおちつき（59）。速さ・高さ・抑揚はエンジンの初期値のまま。
   2. 前後の無音を切る・最後を 30ms フェードアウト・モノラル 48kHz。
   3. 音量をそろえる（Scripts/process_sfx.py の level() をそのまま使う。アクティブ音量 -18.5dB、ピーク -1.5dBFS 以下）。
-  4. Opus 24kbps in CAF。
+  4. Opus 24kbps in CAF。afconvert が入れる、0 で埋めた「free」の部分（3,822 バイト）は取り除く（D206。音は変わらない）。
   5. 文字→ファイル名の表 `voices.json` と、出どころの表（provenance.csv）を書く。
 """
 import csv
@@ -25,6 +27,7 @@ import importlib.util
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -85,7 +88,33 @@ def trim(inp, name, tmp):
   return fade
 
 
+def strip_free_chunks(path):
+  """CAF の「free」（詰め物）を取り除く。音のデータは1バイトも変えない。"""
+  with open(path, "rb") as f:
+    data = f.read()
+  out = bytearray(data[:8])  # ファイルの頭（"caff"・版・フラグ）
+  pos = 8
+  while pos < len(data):
+    kind = data[pos : pos + 4]
+    size = struct.unpack(">q", data[pos + 4 : pos + 12])[0]
+    if size < 0:  # 長さが決まっていない data は、最後まで
+      size = len(data) - pos - 12
+    if kind != b"free":
+      out += data[pos : pos + 12 + size]
+    pos += 12 + size
+  if len(out) != len(data):
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+      f.write(out)
+    os.replace(tmp, path)
+
+
 def main():
+  if len(sys.argv) == 3 and sys.argv[1] == "--strip":
+    for name in sorted(os.listdir(sys.argv[2])):
+      if name.endswith(".caf"):
+        strip_free_chunks(os.path.join(sys.argv[2], name))
+    return
   if len(sys.argv) != 4:
     print(__doc__)
     sys.exit(2)
@@ -110,6 +139,7 @@ def main():
       norm, info = sfx.level(wav, name, tmp)
       dest = os.path.join(out_dir, name + ".caf")
       sfx.run(["afconvert", "-f", "caff", "-d", "opus", "-b", BITRATE, norm, dest])
+      strip_free_chunks(dest)
       d = subprocess.run(["afinfo", dest], capture_output=True, text=True).stdout
       dur = float(re.search(r"estimated duration: ([\d.]+)", d).group(1))
       peak, active = sfx.measure(sfx.read_samples(norm))

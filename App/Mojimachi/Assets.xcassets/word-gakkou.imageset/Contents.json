@@ -1,15 +1,13 @@
 {
-  "images": [
+  "images" : [
     {
-      "filename": "gakkou.svg",
-      "idiom": "universal"
+      "filename" : "gakkou.png",
+      "idiom" : "universal",
+      "scale" : "2x"
     }
   ],
-  "info": {
-    "author": "xcode",
-    "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
   }
 }
