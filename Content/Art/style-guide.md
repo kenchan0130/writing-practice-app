@@ -222,7 +222,7 @@ def inu():
 ### アプリとの合わせ
 - アプリが上に丸を重ねる所（しんごう・ふみきりのあかり）には、つやや ひさしを重ねない。位置を変えたら `LampMotion.swift` の数も直す。
 - ぶらんこ・すべりだいの動きの数（`PlayMotion.swift`）は、絵に合わせて直す。
-- 描いたら `Scripts/art/sync_assets.sh <名前>` でアプリの絵に写す。
+- 描いたら `Scripts/art/sync_assets.sh <名前>` でアプリの絵に写す（SVG から 2x の PNG を描いて入れる。D206）。SVG は `Content/Art/` に残す。
 
 ## 5. 主人公（とん・るん・ひら）
 
@@ -232,7 +232,7 @@ def inu():
 - 目は左右同じ大きさ。happy は「＾＾」、sleep と blink は下向きの弧。blink は normal と体が同じ。
 - 色としるしは変えない: とん（赤だいだい・しずく・ひたいの点）、るん（空いろ・はねたアンテナ）、ひら（わかばいろ・しっぽ・金色の葉）。
 - 1人の5ポーズは同じ倍率・同じ位置（`fit`）。体の真ん中は x = 256、足の下は y = 488。きらきら・zzz・手を振る線は、その枠の中に置く。
-- 描いたら `Content/Art/characters/` の SVG を `Assets.xcassets` の `char-<名前>-<ポーズ>.imageset` に写し、`sheetchars.swift` で一覧を作り直す。
+- 描いたら `Content/Art/characters/` の SVG を `Scripts/art/sync_assets.sh char` で `Assets.xcassets` の `char-<名前>-<ポーズ>.imageset`（2x の PNG。D206）に写し、`sheetchars.swift` で一覧を作り直す。
 
 ## 6. 参考にした素材
 

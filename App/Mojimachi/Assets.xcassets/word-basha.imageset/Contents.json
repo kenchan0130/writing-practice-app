@@ -1,15 +1,13 @@
 {
-  "images": [
+  "images" : [
     {
-      "filename": "basha.svg",
-      "idiom": "universal"
+      "filename" : "basha.png",
+      "idiom" : "universal",
+      "scale" : "2x"
     }
   ],
-  "info": {
-    "author": "xcode",
-    "version": 1
-  },
-  "properties": {
-    "preserves-vector-representation": true
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
   }
 }

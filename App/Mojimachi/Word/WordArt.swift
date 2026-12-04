@@ -229,7 +229,7 @@ enum WordArt {
   }
 
   /// ことばの絵を、`size` 四方の透明な画像にする（縦横の比を保ち、真ん中に置く）。
-  /// ベクターのまま描くので、大きさに合わせてくっきり出る。
+  /// 絵は 2x の PNG（1280px。D206）。画面で 620pt（1240px）までは、引き伸ばさずに出る。
   static func image(word: String, size: CGFloat) -> UIImage {
     let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
     return renderer.image { _ in

@@ -24,7 +24,7 @@ extension MainCharacter {
   }
 }
 
-/// キャラクターの絵。`size` 四方に、縦横の比を保って入れる。ベクターのままなので、どの大きさでもくっきり出る。
+/// キャラクターの絵。`size` 四方に、縦横の比を保って入れる。絵は 2x の PNG（1024px。D206）で、320pt までは引き伸ばさずに出る。
 struct MainCharacterArt: View {
   var character: MainCharacter
   var size: CGFloat
