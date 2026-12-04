@@ -108,7 +108,8 @@ final class SoundPlayer {
   func play(_ effect: Effect) {
     let store = ProgressStore.shared
     guard !store.quietMode, store.effectVolume > 0 else { return }
-    let volume = Float(store.effectVolume)
+    // 声が鳴っている間は、効果音を半分にして、声を聞き取りやすくする（D207）。
+    let volume = Float(store.effectVolume) * (VoicePlayer.shared.isSpeaking ? 0.5 : 1)
     if let name = effect.sampleName, let buffer = samples[name] {
       guard start() else { return }
       let node = samplePlayers[nextVoice]

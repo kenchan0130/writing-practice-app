@@ -15,6 +15,9 @@ final class VoicePlayer {
   /// 字幕を出す最も短い時間（秒）。
   static let captionSeconds = UITesting.seconds(2.0, uiTesting: 0.3)
 
+  /// 声が鳴っている間は true。効果音を小さくするのに使う（D207）。
+  var isSpeaking: Bool { player?.isPlaying ?? false }
+
   /// 声の表。読めなければ空（声は出ないが、画面は止めない。D117）。
   let manifest: VoiceManifest
   @ObservationIgnored private var player: AVAudioPlayer?
