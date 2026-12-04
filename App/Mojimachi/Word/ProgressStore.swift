@@ -638,7 +638,7 @@ final class ProgressStore {
     stickerEvents = records.loadStickerEvents(profile: current)
     wishes = records.loadWishes()
     confirmsProfileSwitch = defaults.bool(forKey: "confirmsProfileSwitch")
-    voiceVolume = defaults.object(forKey: "voiceVolume") as? Double ?? 0.8
+    voiceVolume = defaults.object(forKey: "voiceVolume") as? Double ?? 1.0
     bgmVolume = defaults.object(forKey: "bgmVolume") as? Double ?? 0.5
     effectVolume = defaults.object(forKey: "effectVolume") as? Double ?? 0.7
     quietMode = defaults.bool(forKey: "quietMode")

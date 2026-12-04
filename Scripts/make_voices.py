@@ -17,8 +17,9 @@ lines.csv の列: id, text, style(normal|ochitsuki), reading, aliases
 やること:
   1. 声は 猫使ビィ。ノーマル（speaker 58）かおちつき（59）。速さ・高さ・抑揚はエンジンの初期値のまま。
   2. 前後の無音を切る・最後を 30ms フェードアウト・モノラル 48kHz。
-  3. 音量をそろえる（Scripts/process_sfx.py の level() をそのまま使う。アクティブ音量 -18.5dB、ピーク -1.5dBFS 以下）。
-  4. Opus 24kbps in CAF。afconvert が入れる、0 で埋めた「free」の部分（3,822 バイト）は取り除く（D206。音は変わらない）。
+  3. 80Hz 未満を切り、3kHz をやさしく +2dB 持ち上げ（聞き取りやすく。D207）、音量をそろえる
+     （アクティブ音量 -14.7dB。話し声で約 -16 LUFS。ピークは -2dBFS で押さえ、Opus のあとも -1dBTP 以下。短い声は LUFS が測れないので、アクティブ音量で合わせる）。
+  4. Opus 32kbps in CAF。afconvert が入れる、0 で埋めた「free」の部分（3,822 バイト）は取り除く（D206。音は変わらない）。
   5. 文字→ファイル名の表 `voices.json` と、出どころの表（provenance.csv）を書く。
 """
 import csv
@@ -38,8 +39,11 @@ ENGINE = "http://localhost:50021"
 STYLES = {"normal": 58, "ochitsuki": 59}
 STYLE_NAMES = {"normal": "ノーマル", "ochitsuki": "おちつき"}
 SPEAKER = "猫使ビィ"
-BITRATE = "24000"
+BITRATE = "32000"
 FADE = 0.03
+TARGET_ACTIVE_DB = -14.7  # 話し声で約 -16 LUFS（D207）
+PEAK_LIMIT_DB = -2.0  # リミッター。Opus で少し行き過ぎても -1dBTP 以下
+SHAPE = "highpass=f=80,equalizer=f=3000:t=q:w=1:g=2"  # 低い音を切り、2〜4kHz を少し上げる
 KANA = "kana:"
 
 sys.dont_write_bytecode = True
@@ -109,6 +113,18 @@ def strip_free_chunks(path):
     os.replace(tmp, path)
 
 
+def level_voice(wav, name, tmp):
+  """声の形（SHAPE）を整え、アクティブ音量を TARGET_ACTIVE_DB にそろえて、ピークを PEAK_LIMIT_DB で押さえる（D207）。"""
+  shaped = os.path.join(tmp, name + ".shape.wav")
+  sfx.run([sfx.FFMPEG, "-y", "-i", wav, "-af", SHAPE, "-ac", "1", "-ar", str(sfx.SR), "-c:a", "pcm_s16le", shaped])
+  _, active = sfx.measure(sfx.read_samples(shaped))
+  out = os.path.join(tmp, name + ".norm.wav")
+  limit = 10 ** (PEAK_LIMIT_DB / 20)
+  af = f"volume={TARGET_ACTIVE_DB - active}dB,alimiter=limit={limit:.4f}:attack=5:release=50:level=disabled"
+  sfx.run([sfx.FFMPEG, "-y", "-i", shaped, "-af", af, "-ac", "1", "-ar", str(sfx.SR), "-c:a", "pcm_s16le", out])
+  return out
+
+
 def main():
   if len(sys.argv) == 3 and sys.argv[1] == "--strip":
     for name in sorted(os.listdir(sys.argv[2])):
@@ -136,7 +152,7 @@ def main():
       raw = os.path.join(tmp, name + ".raw.wav")
       kana = synthesize(said, speaker, raw)
       wav = trim(raw, name, tmp)
-      norm, info = sfx.level(wav, name, tmp)
+      norm = level_voice(wav, name, tmp)
       dest = os.path.join(out_dir, name + ".caf")
       sfx.run(["afconvert", "-f", "caff", "-d", "opus", "-b", BITRATE, norm, dest])
       strip_free_chunks(dest)
