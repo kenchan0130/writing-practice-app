@@ -9,10 +9,11 @@ class MojimachiUITestCase: XCTestCase {
   @MainActor override func setUp() async throws {
     continueAfterFailure = false
     app = XCUIApplication()
-    app.launchArguments = [
-      "-inMemoryStore", "YES", "-localOnlyStore", "YES", "-penColor", "blue", "-fakePurchases",
-      "none", "-skipOnboarding", "YES", "-uiTesting", "YES",
-    ] + extraLaunchArguments
+    app.launchArguments =
+      [
+        "-inMemoryStore", "YES", "-localOnlyStore", "YES", "-penColor", "blue", "-fakePurchases",
+        "none", "-skipOnboarding", "YES", "-uiTesting", "YES",
+      ] + extraLaunchArguments
     app.launch()
   }
 
@@ -22,6 +23,22 @@ class MojimachiUITestCase: XCTestCase {
   }
 
   @MainActor func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
+
+  /// 下の方にあるボタン（まちの地図の しりとり・ずかん など）を、上へスクロールして見える所へ出す。
+  @MainActor func revealButton(_ label: String) -> XCUIElement {
+    let element = button(label)
+    var tries = 0
+    while !(element.exists && element.isHittable), tries < 10 {
+      app.swipeUp()
+      tries += 1
+    }
+    return element
+  }
+
+  /// 鍵のカードを「×」で閉じる（共通の重ねる表示。D220）。
+  @MainActor func closeLockCard() {
+    tap(app.buttons["lockClose"].firstMatch, "鍵のカードの ×")
+  }
 
   /// まちから いえの なかへ。いえの絵は SpriteKit の中で、画面の部品として見つからないので、
   /// 上の「いえ」のタブで行く（D212・D213）。

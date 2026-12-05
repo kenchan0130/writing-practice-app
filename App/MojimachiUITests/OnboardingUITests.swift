@@ -64,16 +64,34 @@ final class OnboardingUITests: XCTestCase {
     XCTAssertFalse(app.buttons["つぎの もじ"].exists, "パネルが出ている")
   }
 
-  /// 「あとで設定する」で飛ばしても、わたす画面まで進める。
+  /// 飛ばしても、わたす画面まで進める。
   @MainActor func testSkippingEveryAdultScreen() {
     XCTAssertTrue(
       app.staticTexts["おとなのひとと いっしょに はじめてね"].waitForExistence(timeout: 15), "最初の画面が出ない")
-    tap(app.buttons["onboardingSkip"], "あとで設定する（プロフィール）")
-    tap(app.buttons["onboardingSkip"], "あとで設定する（判定）")
+    tap(app.buttons["onboardingSkip"], "スキップ（プロフィール）")
+    // 判定のページには「あとで設定する」はない（「次へ」と同じ動きなので。D219）。
+    XCTAssertTrue(app.buttons["onboardingNext"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["onboardingSkip"].exists, "判定のページに スキップが残っている")
+    tap(app.buttons["onboardingNext"], "次へ（判定）")
     tap(app.buttons["onboardingNext"], "次へ（保護者用の画面）")
     tap(app.buttons["onboardingStart"], "はじめる")
     // 呼び名なしでも、キャラクター選びからあいさつまで行ける。
     tap(app.buttons["onboardingCharacter-ton"], "キャラクター")
     XCTAssertTrue(app.staticTexts["こんにちは！"].waitForExistence(timeout: 10), "あいさつが出ない")
+  }
+
+  /// 子どもの流れの「←」は、ひとつ前の手順へ戻る（最初の手順には出ない。D216）。
+  @MainActor func testChildBackGoesToPreviousStep() {
+    tap(app.buttons["onboardingSkip"], "スキップ（プロフィール）")
+    tap(app.buttons["onboardingNext"], "次へ（判定）")
+    tap(app.buttons["onboardingNext"], "次へ（保護者用の画面）")
+    tap(app.buttons["onboardingStart"], "はじめる")
+    XCTAssertTrue(app.staticTexts["だれと いっしょに かく？"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["もどる"].exists, "最初の手順に ← が出ている")
+    tap(app.buttons["onboardingCharacter-run"], "キャラクター")
+    XCTAssertTrue(app.buttons["onboardingGo"].waitForExistence(timeout: 10), "あいさつが出ない")
+    tap(app.buttons["もどる"], "あいさつの ←")
+    XCTAssertTrue(
+      app.staticTexts["だれと いっしょに かく？"].waitForExistence(timeout: 10), "1つ前に戻らない")
   }
 }

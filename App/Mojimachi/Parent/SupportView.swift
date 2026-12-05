@@ -13,20 +13,46 @@ struct SupportView: View {
         formLink("この判定はおかしい", kind: .judge, detail: judgeDetail)
         formLink("ご意見", kind: .opinion)
         formLink("施設でお使いの方へ", kind: .facility)
+      } header: {
+        Text("お問い合わせ")
       } footer: {
         Text("お問い合わせのフォームを Safari で開きます。調べるために、アプリの版と iPadOS の版を入れておきます。")
       }
       Section {
-        Link("サポートページ", destination: PublicPages.support)
-        Link(
+        externalLink("サポートページ", destination: PublicPages.support)
+        externalLink(
           "プライバシーポリシー",
           destination: AppLanguage.isEnglish ? PublicPages.privacyEnglish : PublicPages.privacy)
         // ライセンスと出どころは、iOS の「設定」アプリの もじまち のページに出す（D196）。
-        Button("このアプリについて") { openAppSettings() }
+        Button {
+          openAppSettings()
+        } label: {
+          linkLabel("このアプリについて", systemImage: "arrow.up.forward.app")
+        }
         Button("アプリを評価する") { requestReview() }
       }
+      Section {
+        LabeledContent("バージョン", value: appVersion)
+      }
     }
+    .foregroundStyle(.primary)
     .navigationTitle("サポート")
+    .parentDetailWidth()
+  }
+
+  /// 外へ出る行。字は黒、右に矢印（D217）。
+  private func linkLabel(_ title: LocalizedStringKey, systemImage: String = "arrow.up.right")
+    -> some View
+  {
+    HStack {
+      Text(title).foregroundStyle(.primary)
+      Spacer()
+      Image(systemName: systemImage).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+    }
+  }
+
+  private func externalLink(_ title: LocalizedStringKey, destination: URL) -> some View {
+    Link(destination: destination) { linkLabel(title) }
   }
 
   /// 「設定」アプリの もじまち のページ（ライセンス）を開く。ブラウザでは開かない（D196）。
@@ -51,7 +77,7 @@ struct SupportView: View {
   private func formLink(_ title: LocalizedStringKey, kind: FeedbackForm.Kind, detail: String? = nil)
     -> some View
   {
-    Link(
+    externalLink(
       title,
       destination: FeedbackForm.url(
         kind: kind,

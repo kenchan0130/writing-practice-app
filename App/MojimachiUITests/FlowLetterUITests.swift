@@ -32,24 +32,37 @@ final class FlowLetterUITests: MojimachiUITestCase {
       app.otherElements["もじを かく ばしょ"].firstMatch.waitForExistence(timeout: 10), "書く画面が出ない")
   }
 
-  @MainActor func testWritingPanelRowCellAndArrows() {
+  /// 字の移り変わりは、行の表だけ（「＜」「＞」はない。D218）。いまの字は、表の中で選ばれている。
+  @MainActor func testWritingPanelRowCell() {
     openWriting("そ")
-    let current = app.staticTexts["panelChar"].firstMatch
-    XCTAssertTrue(current.waitForExistence(timeout: 10), "パネルの字が出ない")
-    XCTAssertEqual(current.label, "そ")
-    XCTAssertTrue(button("やりなおす").exists, "やりなおす が出ない")
+    XCTAssertTrue(button("そ").waitForExistence(timeout: 10), "行の表の そ が出ない")
+    XCTAssertTrue(button("そ").isSelected, "いまの字が選ばれていない")
+    XCTAssertFalse(button("まえの もじ").exists, "「＜」が残っている")
+    XCTAssertFalse(button("つぎの もじ").exists, "書けるまで「つぎの もじ」は出ない")
+    // ①みる のあいだは、紙に効く道具はペンだけ。
+    XCTAssertTrue(button("ペンの いろ").exists, "ペンのボタンが出ない")
     // 行の表の字を押すと、その字へ移る。
     tap(button("し"), "行の表の し")
-    let shi = NSPredicate(format: "label == %@", "し")
-    expectation(for: shi, evaluatedWith: current)
+    let selected = NSPredicate(format: "isSelected == true")
+    expectation(for: selected, evaluatedWith: button("し"))
     waitForExpectations(timeout: 10)
-    // 矢印で次の字へ。
-    tap(button("つぎの もじ"), "つぎへの矢印")
-    let moved = NSPredicate(format: "label != %@", "し")
-    expectation(for: moved, evaluatedWith: current)
-    waitForExpectations(timeout: 10)
-    tap(button("まえの もじ"), "まえへの矢印")
-    expectation(for: shi, evaluatedWith: current)
+    XCTAssertFalse(button("そ").isSelected)
+  }
+
+  /// 書けたあとは、自動で次の字へ進まない。「つぎの もじ」を押して進む（D218）。
+  @MainActor func testNoAutoAdvanceAfterFinishing() {
+    app.terminate()
+    app.launchArguments += ["-screen", "letter", "-mapChar", "あ", "-simulateWriting", "YES"]
+    app.launch()
+    let next = button("つぎの もじ")
+    XCTAssertTrue(next.waitForExistence(timeout: 15), "つぎの もじ が出ない")
+    XCTAssertTrue(button("もういっかい").exists)
+    // 3秒待っても、字は あ のまま。
+    Thread.sleep(forTimeInterval: 3)
+    XCTAssertTrue(button("あ").isSelected, "勝手に次の字へ進んだ")
+    next.tap()
+    let moved = NSPredicate(format: "isSelected == true")
+    expectation(for: moved, evaluatedWith: button("い"))
     waitForExpectations(timeout: 10)
   }
 }

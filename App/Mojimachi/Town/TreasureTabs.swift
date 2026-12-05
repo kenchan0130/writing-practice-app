@@ -9,7 +9,7 @@ struct TreasureTabs: View {
     case house
 
     var title: String { self == .town ? String(localized: "まち") : String(localized: "いえ") }
-    var asset: String { self == .town ? "place-omise" : "place-ie" }
+    var asset: String { self == .town ? "part-tab-machi" : "place-ie" }
     var identifier: String { self == .town ? "tabTown" : "tabHouse" }
   }
 
@@ -21,6 +21,6 @@ struct TreasureTabs: View {
       segments: Tab.allCases.map {
         .init(id: $0, title: $0.title, asset: $0.asset, identifier: $0.identifier)
       },
-      selection: selection, onSelect: onSelect)
+      selection: selection, onScene: true, onSelect: onSelect)
   }
 }

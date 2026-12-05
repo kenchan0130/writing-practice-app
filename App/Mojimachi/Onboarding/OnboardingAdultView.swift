@@ -1,4 +1,5 @@
 import JudgeKit
+import PracticeKit
 import RecordKit
 import SwiftUI
 
@@ -22,31 +23,41 @@ struct OnboardingAdultView: View {
   /// 「次へ」で呼び名などを決めた。保存は、iCloud の選び方を決めたあと（「はじめる」）にする（D194）。
   @State private var profileConfirmed = false
   @FocusState private var nicknameFocused: Bool
+  /// ページの入れ替えの向き（進む・戻る）。
+  @State private var navigation = Motion.Navigation()
 
   var body: some View {
     VStack(spacing: 0) {
       pageDots
         .padding(.top, 24)
-      ScrollView {
-        VStack(alignment: .leading, spacing: 24) {
-          switch page {
-          case .profile: profilePage
-          case .judge: judgePage
-          case .parentArea: parentAreaPage
-          case .handoff: handoffPage
+      // 中身と、ボタンは、1つの列に入れて、真ん中に置く。ページは横にすべる（D219）。
+      ZStack {
+        GeometryReader { proxy in
+          ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+              Group {
+                switch page {
+                case .profile: profilePage
+                case .judge: judgePage
+                case .parentArea: parentAreaPage
+                case .handoff: handoffPage
+                }
+              }
+              buttons
+                .padding(.top, 12)
+            }
+            .frame(maxWidth: 680, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            .padding(.horizontal, 32)
+            .padding(.vertical, 24)
           }
+          .scrollBounceBehavior(.basedOnSize)
+          .scrollDismissesKeyboard(.immediately)
         }
-        .frame(maxWidth: 680, alignment: .leading)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 32)
-        .padding(.vertical, 24)
+        .id(page)
+        .transition(Motion.screenTransition(navigation))
       }
-      .scrollBounceBehavior(.basedOnSize)
-      .scrollDismissesKeyboard(.immediately)
-      buttons
-        .frame(maxWidth: 680)
-        .padding(.horizontal, 32)
-        .padding(.bottom, 32)
+      .clipped()
     }
     .foregroundStyle(Theme.ink)
     // キーボードが出ても、下のボタンは動かさない（ほかの部分と重ならないように。D208）。
@@ -74,7 +85,11 @@ struct OnboardingAdultView: View {
   private var profilePage: some View {
     Group {
       VStack(alignment: .leading, spacing: 8) {
+        // 子ども向けの ひらがなの言葉は、小さく上に（おとなの題は、ふつうの日本語で。D157・D219）。
         Text("おとなのひとと いっしょに はじめてね")
+          .font(.callout.weight(.semibold))
+          .foregroundStyle(Theme.inkSoft)
+        Text("お子さんのこと")
           .font(.largeTitle.bold())
           .accessibilityAddTraits(.isHeader)
         Text("最初に、お子さんのことを教えてください。どれも飛ばせて、あとから保護者用の画面で変えられます。")
@@ -238,11 +253,12 @@ struct OnboardingAdultView: View {
       Text("保護者用の画面").font(.largeTitle.bold())
         .accessibilityAddTraits(.isHeader)
       HStack(alignment: .center, spacing: 20) {
-        Image(systemName: "gearshape")
-          .font(.system(size: 44))
-          .foregroundStyle(Theme.inkSoft)
+        // ホームの歯車と同じ見た目（小さく、うすい）。
+        Image(systemName: "gearshape.fill")
+          .font(.system(size: 36))
+          .foregroundStyle(Theme.ink.opacity(0.35))
           .frame(width: 88, height: 88)
-          .background(.white.opacity(0.85), in: .circle)
+          .background(.white, in: .circle)
         VStack(alignment: .leading, spacing: 6) {
           Text("ホーム画面の歯車を、2秒間長押しすると開きます。")
             .font(.title3.bold())
@@ -252,10 +268,10 @@ struct OnboardingAdultView: View {
       }
       HStack(alignment: .center, spacing: 20) {
         Image(systemName: "person.2.fill")
-          .font(.system(size: 40))
-          .foregroundStyle(Theme.inkSoft)
+          .font(.system(size: 36))
+          .foregroundStyle(Theme.ink.opacity(0.35))
           .frame(width: 88, height: 88)
-          .background(.white.opacity(0.85), in: .circle)
+          .background(.white, in: .circle)
         Text("ほかのお子さんは、保護者用の画面の「子どもたち」から追加できます（最大6人）。")
       }
       VStack(alignment: .leading, spacing: 12) {
@@ -276,10 +292,13 @@ struct OnboardingAdultView: View {
 
   private var handoffPage: some View {
     VStack(spacing: 24) {
-      Image(systemName: "ipad.and.arrow.forward")
-        .font(.system(size: 96))
-        .foregroundStyle(Theme.accent)
-        .accessibilityHidden(true)
+      // 待っている3人のキャラクター。
+      HStack(alignment: .bottom, spacing: 8) {
+        ForEach(MainCharacter.allCases, id: \.self) { character in
+          MainCharacterArt(character: character, size: 150)
+        }
+      }
+      .accessibilityHidden(true)
       Text("お子さんに iPad をわたしてください")
         .font(.largeTitle.bold())
         .multilineTextAlignment(.center)
@@ -288,71 +307,72 @@ struct OnboardingAdultView: View {
         .foregroundStyle(.secondary)
     }
     .frame(maxWidth: .infinity)
-    .padding(.top, 40)
   }
 
   // MARK: - ボタン
 
+  /// 主なボタンは、列の幅いっぱい。「もどる」「スキップ」は、字だけのボタン。
   private var buttons: some View {
-    HStack(spacing: 16) {
-      if page != .profile, page != .handoff {
-        Button("もどる") { move(by: -1) }
-          .buttonStyle(.bordered)
-          .controlSize(.extraLarge)
-      }
-      Spacer()
+    VStack(spacing: 8) {
       switch page {
       case .profile:
-        Button("あとで設定する") { move(by: 1) }
-          .buttonStyle(.bordered)
-          .controlSize(.extraLarge)
-          .accessibilityIdentifier("onboardingSkip")
-        Button("次へ") {
+        primary("次へ", id: "onboardingNext") {
           // まだ保存しない。iCloud にするかを決めたあと（「はじめる」）に保存する（D194）。
           profileConfirmed = true
           move(by: 1)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.extraLarge)
-        .tint(Theme.accent)
-        .foregroundStyle(.white)
-        .accessibilityIdentifier("onboardingNext")
+        textButton("スキップ", id: "onboardingSkip") { move(by: 1) }
       case .judge:
-        Button("あとで設定する") { move(by: 1) }
-          .buttonStyle(.bordered)
-          .controlSize(.extraLarge)
-          .accessibilityIdentifier("onboardingSkip")
-        Button("次へ") { move(by: 1) }
-          .buttonStyle(.borderedProminent)
-          .controlSize(.extraLarge)
-          .tint(Theme.accent)
-          .foregroundStyle(.white)
-          .accessibilityIdentifier("onboardingNext")
+        primary("次へ", id: "onboardingNext") { move(by: 1) }
+        textButton("もどる", id: "onboardingBack") { move(by: -1) }
       case .parentArea:
-        Button("次へ") { move(by: 1) }
-          .buttonStyle(.borderedProminent)
-          .controlSize(.extraLarge)
-          .tint(Theme.accent)
-          .foregroundStyle(.white)
-          .accessibilityIdentifier("onboardingNext")
+        primary("次へ", id: "onboardingNext") { move(by: 1) }
+        textButton("もどる", id: "onboardingBack") { move(by: -1) }
       case .handoff:
-        Button("はじめる") {
+        // 子どもが押すので、大きな丸いボタン（押せる所は 104pt 以上）。
+        Button {
           if profileConfirmed { store.applyOnboardingProfile(profile) }
           store.finishAdultOnboarding()
           onFinish()
+        } label: {
+          Text("はじめる")
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.extraLarge)
-        .tint(Theme.accent)
-        .foregroundStyle(.white)
+        .buttonStyle(PillButtonStyle(color: Theme.accent, minWidth: 320))
         .accessibilityIdentifier("onboardingStart")
-        Spacer()
+        .frame(maxWidth: .infinity)
       }
     }
   }
 
+  private func primary(_ title: LocalizedStringKey, id: String, action: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: action) {
+      Text(title).frame(maxWidth: .infinity)
+    }
+    .buttonStyle(.borderedProminent)
+    .controlSize(.extraLarge)
+    .tint(Theme.accent)
+    .foregroundStyle(.white)
+    .accessibilityIdentifier(id)
+  }
+
+  private func textButton(_ title: LocalizedStringKey, id: String, action: @escaping () -> Void)
+    -> some View
+  {
+    Button(action: action) {
+      Text(title)
+        .font(.headline)
+        .foregroundStyle(Theme.inkSoft)
+        .frame(maxWidth: .infinity, minHeight: 56)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier(id)
+  }
+
   private func move(by delta: Int) {
     guard let next = Page(rawValue: page.rawValue + delta) else { return }
-    withAnimation(.easeInOut(duration: 0.2)) { page = next }
+    navigation.forward = delta > 0
+    withAnimation(Motion.screen) { page = next }
   }
 }

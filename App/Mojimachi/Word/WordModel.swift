@@ -29,6 +29,8 @@ final class WordModel {
   private(set) var highlightsDone = false
   /// 1字書けたときの小さなごほうびのほめ方（D152）。少しのあいだだけ出す。
   private(set) var charPraise: Rating?
+  /// ごほうびのあいだ、紙の上に残して はなまるを重ねる、いま書けた字の線（D218）。
+  private(set) var praisedStrokes: [[DrawnPoint]] = []
   private var praiseTask: Task<Void, Never>?
   /// 途中でペンを離して、続きを待っている線の数（D191）。
   private var pendingPieces = 0
@@ -209,6 +211,7 @@ final class WordModel {
     watchTask?.cancel()
     watchStart = nil
     charPraise = nil
+    praisedStrokes = []
     let characters = word.compactMap { PackLibrary.character(forWordLetter: $0) }
     flow = WordFlow(characters: characters, mastered: store.mastered, preset: store.preset)
     strokes = []
@@ -231,6 +234,10 @@ final class WordModel {
       judgeTask?.cancel()
       highlightsDone = false
       missResult = nil
+      // 次の字を書き始めたら、前の字のごほうびは すぐ消す。
+      praiseTask?.cancel()
+      charPraise = nil
+      praisedStrokes = []
       if let character = currentCharacter {
         recorder.accidentalTouch = AccidentalTouch(
           character: character, expectedStroke: mode == .jibunde ? nil : flow?.expectedStroke)
@@ -306,7 +313,10 @@ final class WordModel {
         pendingPieces = 0
       case .characterDone(_, _, let rating, let rescued):
         // 書けなかった字は、ほめない（D191）。
-        if !rescued { showPraise(rating) }
+        if !rescued {
+          praisedStrokes = strokes
+          showPraise(rating)
+        }
         replay = nil
         if let stage {
           record(character, stage: stage, passed: !rescued, rescued: rescued, issues: [])
@@ -342,9 +352,10 @@ final class WordModel {
       if UserDefaults.standard.bool(forKey: "freezeCelebration") { return }
     #endif
     praiseTask = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(0.9))
+      try? await Task.sleep(for: .seconds(1.3))
       guard !Task.isCancelled else { return }
       self?.charPraise = nil
+      self?.praisedStrokes = []
     }
   }
 

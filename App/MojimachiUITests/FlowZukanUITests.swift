@@ -15,7 +15,7 @@ final class FlowZukanUITests: MojimachiUITestCase {
   @MainActor func testZukanStarsSilhouetteAndWrite() {
     relaunchSeeded()
     tap(button("ことば"), "ホームの ことば")
-    tap(button("ずかん"), "下の帯の ずかん")
+    tap(revealButton("ずかん"), "まちの地図の ずかん")
     // 書いたことば: ★の数が読み上げに出る（3回以上でも3）。
     XCTAssertTrue(card("くるま").waitForExistence(timeout: 10), "ずかんが出ない")
     XCTAssertEqual(card("くるま").label, "くるま、ほし 2")
@@ -31,7 +31,8 @@ final class FlowZukanUITests: MojimachiUITestCase {
     XCTAssertEqual(card("いぬ").label, "いぬ、ほし 3")
     scrollTo(card("うさぎ"))
     card("うさぎ").tap()
-    let write = button("このことばを かく")
+    // 押したカードから吹き出しが開き、「かく」で書く画面へ（D220）。
+    let write = app.buttons["zukanWrite"].firstMatch
     if !write.waitForExistence(timeout: 10) { XCTFail(app.debugDescription) }
     write.tap()
     let header = app.descendants(matching: .any)["wordHeader"].firstMatch

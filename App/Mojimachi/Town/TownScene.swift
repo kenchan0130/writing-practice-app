@@ -6,15 +6,8 @@ import UIKit
 /// まちの場面（SpriteKit）。D165: 画面の1.5〜3枚分の横長のまちを、指1本のドラッグで見て回る。
 /// 乗り物は道、動物は草の上、飛ぶ物は空を、物ごとの持ち場の中で動きまわる（持ち場の計算は `TownLayout`）。
 /// 景色（花・くだもの・やさい）は、丘の手前の草に立つ（D168）。
-/// 服は横木にかかる（クローゼット。D53）。
+/// 服は、SwiftUI のクローゼット（`ClosetView`。D219）にかかる。
 final class TownScene: SKScene {
-  /// まち（乗り物と動物）か、クローゼット（服）か。
-  enum Layer { case town, closet }
-  let layer: Layer
-  private var shown: Set<UUID> = []
-  /// 横木にかけた服の数（かけ場所の番号に使う）。
-  private var shownClothes = 0
-
   /// まちに出している物（古い順。上限は `TownLayout.maxRoaming`）。
   private var townObjects: [PlacedObject] = []
   /// まちに出している景色（古い順。上限は `TownLayout.maxScenery`）。
@@ -53,6 +46,8 @@ final class TownScene: SKScene {
   private(set) var houseCenterX: CGFloat = 0
   /// いえを おして、いえの なかへ入る。
   var onEnterHouse: (() -> Void)?
+  /// 子どもが まちを動かした（「横に動かせるよ」の しるしを消す）。
+  var onPan: (() -> Void)?
   /// いえに入れるか。入れない所（はじめての設定のまちなど）では、いえの絵を押しても反応せず、光る知らせも出さない。
   var canEnterHouse = false
   /// まちを、いえが見える所から始める（いえから戻ったとき）。
@@ -87,27 +82,37 @@ final class TownScene: SKScene {
 
   static let outline = UIColor(red: 0.29, green: 0.204, blue: 0.157, alpha: 1)  // #4a3428
   /// 物や飾りの大きさの元（縦長の画面でも大きくなりすぎない）。
-  var unit: CGFloat { min(size.height, size.width * 0.75) }
+  /// 縦向きは、まちの下のほうだけを見せて（カメラを寄せる）、空が画面の3割ほどになるようにする（D219）。
+  /// 横向きは 1（全体を見せる）。
+  var zoom: CGFloat { size.height > size.width * 1.05 ? 0.55 : 1 }
+  /// 画面に見えている範囲の、まちの中での幅と高さ。
+  var viewWidth: CGFloat { size.width * zoom }
+  var viewHeight: CGFloat { size.height * zoom }
+  var unit: CGFloat { min(size.height, size.width * 0.75) * zoom }
+
+  /// 高さの割合（0〜1。まちの全体の高さに対する）を、まちの中の y にする。
+  /// 地面（丘の下）は そのまま。空の部分は、縦向きで見えている範囲に おさまるよう ちぢめる。
+  func fy(_ fraction: CGFloat) -> CGFloat {
+    let horizon = size.height * 0.36
+    guard fraction > 0.36 else { return size.height * fraction }
+    return horizon + (fraction - 0.36) / 0.64 * (cameraBottom + viewHeight - horizon)
+  }
+  /// カメラの下のはし（まちの中の y）。縦向きは、道と草を少し切って、空を広く見せる。
+  /// 地平線が、画面の下から 49% の高さに来る（高さの 0.36 − 0.49×0.55）。ステッカーの座標は変えない。
+  var cameraBottom: CGFloat { zoom < 1 ? size.height * 0.09 : 0 }
   var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
 
-  init(layer: Layer = .town) {
-    self.layer = layer
-    super.init(size: CGSize(width: 1000, height: 700))
+  override init(size: CGSize = CGSize(width: 1000, height: 700)) {
+    super.init(size: size)
     scaleMode = .resizeFill
-    backgroundColor =
-      layer == .closet
-      ? UIColor(red: 1, green: 0.93, blue: 0.84, alpha: 1)
-      : UIColor(red: 0.78, green: 0.9, blue: 1, alpha: 1)
-    if layer == .town {
-      addChild(cameraNode)
-      camera = cameraNode
-    }
+    backgroundColor = UIColor(red: 0.78, green: 0.9, blue: 1, alpha: 1)
+    addChild(cameraNode)
+    camera = cameraNode
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func didMove(to view: SKView) {
-    guard layer == .town else { return }
     // 指1本のドラッグだけ（ピンチ・複数の指・長押しは使わない。D101）。
     let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
     pan.minimumNumberOfTouches = 1
@@ -128,58 +133,52 @@ final class TownScene: SKScene {
   private var panRecognizer: UIPanGestureRecognizer?
 
   override func didChangeSize(_ oldSize: CGSize) {
-    guard layer == .town else { return }
     rebuildTown()
   }
 
   /// ステッカーや 転がる物を押した（§3.3・D133）。まちを動かすドラッグは、別に受ける。
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-    guard layer == .town, let point = touches.first?.location(in: self) else { return }
+    guard let point = touches.first?.location(in: self) else { return }
     if tapSticker(at: point) { return }
     if tapHouse(at: point) { return }
     _ = tapRoller(at: point)
   }
 
   override func update(_ currentTime: TimeInterval) {
-    guard layer == .town else { return }
     stepRollers(currentTime)
   }
 
   /// 置いた物の一覧に合わせて、足したり消したりする（子どもを切り替えたときなど）。
   /// まちに出す物は、行から計算した並び（`ToyBoxBoard`）で決まる。入りきらない物は おもちゃばこ（D74・D82）。
-  func show(_ all: [PlacedObject], board: ToyBoxBoard) {
-    if layer == .town {
-      let roaming = board.shown(.roaming).map(\.object)
-      let scenery = board.shown(.scenery).map(\.object)
-      let swimmers = board.shown(.swimmers).map(\.object)
-      // こうえんの物は、8つの置き場所に入る。いっぱいなら、出してからいちばん長い物の場所に入る（D82）。
-      let playing = board.shown(.park).map { (object: $0.object, ordinal: $0.slot) }
-      let festive = board.shown(.festive).map { (object: $0.object, ordinal: $0.slot) }
-      guard
-        roaming.map(\.id) != townObjects.map(\.id)
-          || scenery.map(\.id) != sceneryObjects.map(\.id)
-          || swimmers.map(\.id) != swimObjects.map(\.id)
-          || playing.map(\.object.id) != playObjects.map(\.object.id)
-          || playing.map(\.ordinal) != playObjects.map(\.ordinal)
-          || festive.map(\.object.id) != festiveObjects.map(\.object.id)
-          || festive.map(\.ordinal) != festiveObjects.map(\.ordinal)
-      else { return }
-      townObjects = roaming
-      sceneryObjects = scenery
-      swimObjects = swimmers
-      playObjects = playing
-      festiveObjects = festive
-      rebuildTown()
-      return
-    }
-    showCloset(all)
+  func show(board: ToyBoxBoard) {
+    let roaming = board.shown(.roaming).map(\.object)
+    let scenery = board.shown(.scenery).map(\.object)
+    let swimmers = board.shown(.swimmers).map(\.object)
+    // こうえんの物は、8つの置き場所に入る。いっぱいなら、出してからいちばん長い物の場所に入る（D82）。
+    let playing = board.shown(.park).map { (object: $0.object, ordinal: $0.slot) }
+    let festive = board.shown(.festive).map { (object: $0.object, ordinal: $0.slot) }
+    guard
+      roaming.map(\.id) != townObjects.map(\.id)
+        || scenery.map(\.id) != sceneryObjects.map(\.id)
+        || swimmers.map(\.id) != swimObjects.map(\.id)
+        || playing.map(\.object.id) != playObjects.map(\.object.id)
+        || playing.map(\.ordinal) != playObjects.map(\.ordinal)
+        || festive.map(\.object.id) != festiveObjects.map(\.object.id)
+        || festive.map(\.ordinal) != festiveObjects.map(\.ordinal)
+    else { return }
+    townObjects = roaming
+    sceneryObjects = scenery
+    swimObjects = swimmers
+    playObjects = playing
+    festiveObjects = festive
+    rebuildTown()
   }
 
   /// こうえんで遊ぶキャラクターを知らせる（D173）。かわったら、まちを作り直す。
   func setCharacter(_ character: MainCharacter) {
     guard character != mainCharacter else { return }
     mainCharacter = character
-    guard layer == .town, !playObjects.isEmpty else { return }
+    guard !playObjects.isEmpty else { return }
     rebuildTown()
   }
 
@@ -193,9 +192,10 @@ final class TownScene: SKScene {
       hasPanned = true
       panStartX = cameraNode.position.x
     case .changed:
-      cameraNode.position.x = clampedCameraX(panStartX - pan.translation(in: view).x)
+      cameraNode.position.x = clampedCameraX(panStartX - pan.translation(in: view).x * zoom)
+      onPan?()
     case .ended, .cancelled:
-      let target = clampedCameraX(cameraNode.position.x - pan.velocity(in: view).x * 0.25)
+      let target = clampedCameraX(cameraNode.position.x - pan.velocity(in: view).x * 0.25 * zoom)
       let glide = SKAction.moveTo(x: target, duration: reduceMotion ? 0.01 : 0.5)
       glide.timingMode = .easeOut
       cameraNode.run(glide)
@@ -204,8 +204,26 @@ final class TownScene: SKScene {
   }
 
   private func clampedCameraX(_ x: CGFloat) -> CGFloat {
-    let half = size.width / 2
+    let half = viewWidth / 2
     return min(max(x, half), max(worldWidth - half, half))
+  }
+
+  /// いえが全部見えるカメラの x（いえを、左から 3 分の 1 あたりに）。
+  private var houseVisibleCameraX: CGFloat {
+    clampedCameraX(houseCenterX + viewWidth * 0.18)
+  }
+
+  /// いえが全く見えないカメラの x（画面の左はしが、いえの右はし）。
+  private var houseHiddenCameraX: CGFloat {
+    clampedCameraX(houseCenterX + houseSide / 2 + 24 + viewWidth / 2)
+  }
+
+  /// いえが見える所へ、すべっていく（いえから戻ってきたとき。D213・D219）。
+  func glideToHouse() {
+    cameraNode.removeAllActions()
+    let glide = SKAction.moveTo(x: houseVisibleCameraX, duration: reduceMotion ? 0.01 : 0.5)
+    glide.timingMode = .easeInEaseOut
+    cameraNode.run(glide)
   }
 
   /// こうえんに、遊ぶ主人公がいるか。
@@ -236,24 +254,28 @@ final class TownScene: SKScene {
     let objectSize = unit * 0.23
     let plan = TownLayout.make(
       roles: townObjects.map { Self.role(of: $0.kind) }, scenery: sceneryObjects.count,
-      swimmers: swimObjects.count, playthings: playObjects.count, screenWidth: Double(size.width),
-      objectWidth: Double(objectSize), houseWidth: Double(objectSize) * 2.6)
+      swimmers: swimObjects.count, playthings: playObjects.count, screenWidth: Double(viewWidth),
+      objectWidth: Double(objectSize), houseWidth: Double(objectSize) * 2.9)
     worldWidth = CGFloat(plan.worldWidth)
     landMinX = CGFloat(plan.landMinX)
     stickerOriginX = CGFloat(plan.stickerOriginX)
     houseCenterX = CGFloat(plan.house.centerX)
     landWidth = CGFloat(plan.landWidth)
+    cameraNode.setScale(zoom)
     if !hasPanned {
-      cameraNode.position.x = focusHouse ? houseCenterX : size.width / 2
+      // はじめの数回は、いえが全部見える所から。そのあとは、いえが全く見えない所から（半分だけ見えることはない。D219）。
+      let showsHouse = focusHouse || (canEnterHouse && Self.enteredCount < Self.hintTimes)
+      cameraNode.position.x = showsHouse ? houseVisibleCameraX : houseHiddenCameraX
     }
     #if DEBUG
       // 確かめ用: `-townScroll 0.5` で、まちの途中（0〜1）から見る。
       if UserDefaults.standard.object(forKey: "townScroll") != nil {
         let scroll = UserDefaults.standard.double(forKey: "townScroll")
-        cameraNode.position.x = size.width / 2 + CGFloat(scroll) * (worldWidth - size.width)
+        cameraNode.position.x = viewWidth / 2 + CGFloat(scroll) * (worldWidth - viewWidth)
       }
     #endif
-    cameraNode.position = CGPoint(x: clampedCameraX(cameraNode.position.x), y: h / 2)
+    cameraNode.position = CGPoint(
+      x: clampedCameraX(cameraNode.position.x), y: cameraBottom + viewHeight / 2)
 
     addPhaseSky()
     let world = SKNode()
@@ -268,7 +290,7 @@ final class TownScene: SKScene {
     }
     // 季節の飾り（§3.4）。立てる物のはばにも、背景の木と家を出さない。
     let festiveArea = FestiveLayout.area(
-      landMinX: plan.landMinX, landWidth: plan.landWidth, screenWidth: Double(size.width))
+      landMinX: plan.landMinX, landWidth: plan.landWidth, screenWidth: Double(viewWidth))
     let festiveSpots: [(object: PlacedObject, spot: FestiveSpot)] = festiveObjects.compactMap {
       item in
       FestiveLayout.style(for: item.object.baseWord).map {
@@ -319,13 +341,13 @@ final class TownScene: SKScene {
   /// まちの左のほうの決まった所に置く。ほかの物を押し出さず、次の数字を書くまで同じ。
   func setApples(_ count: Int) {
     appleCount = count
-    guard layer == .town, let world = childNode(withName: "world") else { return }
+    guard let world = childNode(withName: "world") else { return }
     world.childNode(withName: "apples")?.removeFromParent()
     addApples(to: world, objectSize: unit * 0.23)
   }
 
   private func addApples(to world: SKNode, objectSize: CGFloat) {
-    guard layer == .town, appleCount > 0 else { return }
+    guard appleCount > 0 else { return }
     let basket = SKNode()
     basket.name = "apples"
     basket.position = CGPoint(x: landMinX + objectSize * 1.1, y: size.height * 0.1)
@@ -360,13 +382,12 @@ final class TownScene: SKScene {
   /// 体のことばを書いた記録を渡す。10分の間に書いたことばの動きを、まちが開いたとき1回だけ、主人公が見せる（`BodyAction`）。
   func setBody(_ records: [BodyRecord]) {
     bodyRecords = records
-    guard layer == .town else { return }
     applyBodyAction(objectSize: unit * 0.23)
   }
 
   /// こうえんの主人公がいれば、その子が。いなければ、まちの左はしに主人公が出てきて、動きを見せて、帰る。
   private func applyBodyAction(objectSize: CGFloat) {
-    guard layer == .town, size.width > 0, size.height > 0,
+    guard size.width > 0, size.height > 0,
       let world = childNode(withName: "world"),
       let motion = BodyAction.pending(records: bodyRecords, now: Date(), playedAt: bodyPlayedAt),
       let poses = BodyMotionFX.poses(for: mainCharacter)
@@ -397,14 +418,17 @@ final class TownScene: SKScene {
     hero.size = CGSize(width: objectSize * 1.1, height: objectSize * 1.1)
     hero.anchorPoint = CGPoint(x: 0.5, y: 0.04)
     // 見えているはんいの左がわ（カメラの位置から決める）。
-    let visibleLeft = cameraNode.position.x - size.width / 2
-    hero.position = CGPoint(x: visibleLeft + size.width * 0.22, y: size.height * 0.17)
+    let visibleLeft = cameraNode.position.x - viewWidth / 2
+    hero.position = CGPoint(x: visibleLeft + viewWidth * 0.22, y: size.height * 0.17)
     hero.zPosition = 20 - 0.17 * 20 + 0.5
     hero.alpha = 0
     hero.setScale(0.6)
     world.addChild(hero)
     // 夜に うとうとしている主人公は、動きを見せるあいだ かくす（同じ子が2人に見えないように）。
-    dozerNode?.run(.sequence([.fadeOut(withDuration: 0.2), .wait(forDuration: seconds + 2.2), .fadeIn(withDuration: 0.4)]))
+    dozerNode?.run(
+      .sequence([
+        .fadeOut(withDuration: 0.2), .wait(forDuration: seconds + 2.2), .fadeIn(withDuration: 0.4),
+      ]))
     let enter = SKAction.group([
       .fadeIn(withDuration: 0.3),
       {
@@ -427,12 +451,11 @@ final class TownScene: SKScene {
   /// 空のことばを書いた記録を渡す。10分の間に書いたことばの空が、40秒だけ見える（`SkyWeather`）。
   func setSky(_ records: [SkyRecord]) {
     skyRecords = records
-    guard layer == .town else { return }
     applySky()
   }
 
   private func applySky() {
-    guard layer == .town, size.width > 0, size.height > 0 else { return }
+    guard size.width > 0, size.height > 0 else { return }
     guard
       let forecast = SkyWeather.forecast(records: skyRecords, now: Date(), shownSince: skyStart)
     else {
@@ -502,7 +525,8 @@ final class TownScene: SKScene {
   ) -> SKShapeNode {
     node.fillColor = fill
     node.strokeColor = line > 0 ? Self.outline : .clear
-    node.lineWidth = line
+    // 縦向きは寄せて見せるので、線は その分 細くして、横向きと同じ太さに見せる。
+    node.lineWidth = line * min(zoom, 1)
     node.lineJoin = .round
     node.zPosition = z
     return node
@@ -578,7 +602,7 @@ final class TownScene: SKScene {
     var cloudIndex = 0
     while cloudX < worldWidth {
       let cloud = makeCloud(scale: 0.8 + CGFloat(cloudIndex % 3) * 0.25)
-      cloud.position = CGPoint(x: cloudX, y: h * (0.76 + CGFloat((cloudIndex * 5) % 3) * 0.07))
+      cloud.position = CGPoint(x: cloudX, y: fy(0.76 + CGFloat((cloudIndex * 5) % 3) * 0.07))
       cloud.zPosition = -85
       if !reduceMotion {
         let time = 7 + Double(cloudIndex % 3)
@@ -684,7 +708,9 @@ final class TownScene: SKScene {
     let side = objectSize * CGFloat(slot.scale)
     node.size = CGSize(width: side, height: side)
     node.anchorPoint = slot.role == .flyer ? CGPoint(x: 0.5, y: 0.5) : CGPoint(x: 0.5, y: 0.08)
-    node.position = CGPoint(x: slot.startX, y: size.height * CGFloat(slot.yFraction))
+    node.position = CGPoint(
+      x: slot.startX,
+      y: slot.role == .flyer ? fy(CGFloat(slot.yFraction)) : size.height * CGFloat(slot.yFraction))
     // 空の物は、雲（-85）と太陽より手前、丘より手前。地面の物は、足もとが低いほど手前。
     node.zPosition =
       slot.role == .flyer ? 30 - CGFloat(slot.lane) : 20 - CGFloat(slot.yFraction) * 20
@@ -713,13 +739,15 @@ final class TownScene: SKScene {
     let image = WordArt.image(word: object.baseWord, size: 320)
     let node = SKSpriteNode(texture: SKTexture(image: image))
     node.name = object.id.uuidString
-    let side = objectSize * CGFloat(place.scale) * CGFloat(WordArt.scenerySizeFactor(object.baseWord))
+    let side =
+      objectSize * CGFloat(place.scale) * CGFloat(WordArt.scenerySizeFactor(object.baseWord))
     node.size = CGSize(width: side, height: side)
     node.anchorPoint = CGPoint(x: 0.5, y: landmark ? 0 : 0.05)
     node.position = CGPoint(x: place.x, y: size.height * CGFloat(place.yFraction))
     // 動物の最も奥の段（z=13.6）より奥。手前の列ほど手前。大きな景色は、背景の木・家と同じ奥（丘の手前、草の向こう）。
     // 大きい物ほど奥。
-    node.zPosition = landmark ? -60 - min(CGFloat(landmarkFactor ?? 0), 10) / 10 : 2 + CGFloat(1 - place.row) * 2
+    node.zPosition =
+      landmark ? -60 - min(CGFloat(landmarkFactor ?? 0), 10) / 10 : 2 + CGFloat(1 - place.row) * 2
     if Rolling.isRollable(object.baseWord), !landmark {
       // 丸い くだもの・やさい・木の実: 傾けると転がる。押しても転がる（D133）。
       makeRoller(node, word: object.baseWord)
@@ -1193,7 +1221,8 @@ final class TownScene: SKScene {
     world.addChild(
       shape(
         SKShapeNode(
-          rect: CGRect(x: left - 40, y: horizon - h * 0.012, width: right - left + 40, height: h * 0.012)),
+          rect: CGRect(
+            x: left - 40, y: horizon - h * 0.012, width: right - left + 40, height: h * 0.012)),
         fill: UIColor(red: 0.5, green: 0.76, blue: 0.36, alpha: 1), z: -49))
     // 手前の小道（ゆるやかな なみ）。
     let path = CGMutablePath()
@@ -1210,7 +1239,10 @@ final class TownScene: SKScene {
     }
     path.addLine(to: CGPoint(x: x, y: 0))
     path.closeSubpath()
-    world.addChild(shape(SKShapeNode(path: path), fill: UIColor(red: 0.89, green: 0.8, blue: 0.64, alpha: 1), z: -45))
+    world.addChild(
+      shape(
+        SKShapeNode(path: path), fill: UIColor(red: 0.89, green: 0.8, blue: 0.64, alpha: 1), z: -45)
+    )
     // 小道の石（小さなだ円）。
     x = left + 30
     k = 0
@@ -1225,7 +1257,8 @@ final class TownScene: SKScene {
     }
     // 花（小さな丸）。
     let flowers = [
-      UIColor(red: 1, green: 0.62, blue: 0.7, alpha: 1), UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 1),
+      UIColor(red: 1, green: 0.62, blue: 0.7, alpha: 1),
+      UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 1),
       UIColor(white: 1, alpha: 1),
     ]
     for index in 0..<12 {
@@ -1243,14 +1276,16 @@ final class TownScene: SKScene {
     var postX = left + 20
     while postX < right - 10 {
       posts.addRoundedRect(
-        in: CGRect(x: postX - 8, y: base, width: 16, height: postHeight), cornerWidth: 6, cornerHeight: 6)
+        in: CGRect(x: postX - 8, y: base, width: 16, height: postHeight), cornerWidth: 6,
+        cornerHeight: 6)
       postX += 76
     }
     world.addChild(shape(SKShapeNode(path: posts), fill: wood, line: 4, z: -42))
     let rails = CGMutablePath()
     for fraction in [0.32, 0.7] as [CGFloat] {
       rails.addRoundedRect(
-        in: CGRect(x: left - 20, y: base + postHeight * fraction - 5, width: right - left + 20, height: 10),
+        in: CGRect(
+          x: left - 20, y: base + postHeight * fraction - 5, width: right - left + 20, height: 10),
         cornerWidth: 5, cornerHeight: 5)
     }
     world.addChild(shape(SKShapeNode(path: rails), fill: wood, line: 3, z: -41.8))
@@ -1263,16 +1298,24 @@ final class TownScene: SKScene {
     bench.zPosition = -41
     let seatWidth = unit * 0.15
     let back = shape(
-      SKShapeNode(rect: CGRect(x: -seatWidth / 2, y: unit * 0.045, width: seatWidth, height: unit * 0.03), cornerRadius: 5),
+      SKShapeNode(
+        rect: CGRect(x: -seatWidth / 2, y: unit * 0.045, width: seatWidth, height: unit * 0.03),
+        cornerRadius: 5),
       fill: wood, line: 3.5, z: 0)
     let seat = shape(
-      SKShapeNode(rect: CGRect(x: -seatWidth / 2 - 6, y: unit * 0.02, width: seatWidth + 12, height: unit * 0.025), cornerRadius: 5),
+      SKShapeNode(
+        rect: CGRect(
+          x: -seatWidth / 2 - 6, y: unit * 0.02, width: seatWidth + 12, height: unit * 0.025),
+        cornerRadius: 5),
       fill: wood, line: 3.5, z: 0.1)
     bench.addChild(back)
     bench.addChild(seat)
     for side in [-1, 1] as [CGFloat] {
       let leg = shape(
-        SKShapeNode(rect: CGRect(x: side * seatWidth * 0.4 - 5, y: -unit * 0.005, width: 10, height: unit * 0.03), cornerRadius: 3),
+        SKShapeNode(
+          rect: CGRect(
+            x: side * seatWidth * 0.4 - 5, y: -unit * 0.005, width: 10, height: unit * 0.03),
+          cornerRadius: 3),
         fill: UIColor(red: 0.74, green: 0.52, blue: 0.34, alpha: 1), line: 3, z: -0.1)
       bench.addChild(leg)
     }
@@ -1283,13 +1326,18 @@ final class TownScene: SKScene {
     for side in [-1, 1] as [CGFloat] {
       let post = shape(
         SKShapeNode(
-          rect: CGRect(x: signCenter.x + side * boardSize.width * 0.36 - 7, y: horizon, width: 14, height: signCenter.y - horizon),
+          rect: CGRect(
+            x: signCenter.x + side * boardSize.width * 0.36 - 7, y: horizon, width: 14,
+            height: signCenter.y - horizon),
           cornerRadius: 5),
         fill: UIColor(red: 0.74, green: 0.52, blue: 0.34, alpha: 1), line: 4, z: -41.5)
       world.addChild(post)
     }
     let board = shape(
-      SKShapeNode(rect: CGRect(origin: CGPoint(x: -boardSize.width / 2, y: -boardSize.height / 2), size: boardSize), cornerRadius: 16),
+      SKShapeNode(
+        rect: CGRect(
+          origin: CGPoint(x: -boardSize.width / 2, y: -boardSize.height / 2), size: boardSize),
+        cornerRadius: 16),
       fill: UIColor(red: 1, green: 0.93, blue: 0.7, alpha: 1), line: 5, z: -41)
     board.position = signCenter
     let label = SKLabelNode(text: "こうえん")
@@ -1386,7 +1434,8 @@ final class TownScene: SKScene {
       if distance > 1 {
         let duration = max(0.55, Double(distance) / 380)
         let arc = SKAction.sequence([
-          .moveBy(x: 0, y: h * 0.1, duration: duration / 2), .moveBy(x: 0, y: -h * 0.1, duration: duration / 2),
+          .moveBy(x: 0, y: h * 0.1, duration: duration / 2),
+          .moveBy(x: 0, y: -h * 0.1, duration: duration / 2),
         ])
         let travel = SKAction.move(to: stop.point, duration: duration)
         travel.timingMode = .easeInEaseOut
@@ -1423,7 +1472,8 @@ final class TownScene: SKScene {
       let distance = hypot(first.point.x - current.x, first.point.y - current.y)
       let duration = max(0.55, Double(distance) / 380)
       let arc = SKAction.sequence([
-        .moveBy(x: 0, y: h * 0.1, duration: duration / 2), .moveBy(x: 0, y: -h * 0.1, duration: duration / 2),
+        .moveBy(x: 0, y: h * 0.1, duration: duration / 2),
+        .moveBy(x: 0, y: -h * 0.1, duration: duration / 2),
       ])
       let travel = SKAction.move(to: first.point, duration: duration)
       travel.timingMode = .easeInEaseOut
@@ -1446,8 +1496,8 @@ final class TownScene: SKScene {
     let h = size.height
     let garland = FestiveLayout.garland(in: area)
     let wood = UIColor(red: 0.95, green: 0.78, blue: 0.5, alpha: 1)
-    let baseY = h * CGFloat(FestiveLayout.poleBaseY) - h * 0.004
-    let topY = h * CGFloat(garland.poleTopY)
+    let baseY = fy(CGFloat(FestiveLayout.poleBaseY)) - h * 0.004
+    let topY = fy(CGFloat(garland.poleTopY))
     let posts = CGMutablePath()
     for pole in garland.poles {
       posts.addRoundedRect(
@@ -1470,7 +1520,7 @@ final class TownScene: SKScene {
         let x = a + (b - a) * Double(step) / Double(steps)
         // 柱の真上は、右の間の はじまりとして計算されるので、柱の高さにそろえる。
         let y = step == 0 || step == steps ? garland.poleTopY : FestiveLayout.ropeY(at: x, in: area)
-        let point = CGPoint(x: CGFloat(x), y: h * CGFloat(y))
+        let point = CGPoint(x: CGFloat(x), y: fy(CGFloat(y)))
         if step == 0 { rope.move(to: point) } else { rope.addLine(to: point) }
       }
     }
@@ -1483,8 +1533,10 @@ final class TownScene: SKScene {
     world.addChild(ropeLine)
     // 旗: 色ごとに 1つのノード。ほんの少しだけ、色ごとに ずれて上下する。
     let colors = [
-      UIColor(red: 0.9, green: 0.33, blue: 0.29, alpha: 1), UIColor(red: 0.97, green: 0.79, blue: 0.28, alpha: 1),
-      UIColor(red: 0.49, green: 0.76, blue: 0.42, alpha: 1), UIColor(red: 0.31, green: 0.66, blue: 0.88, alpha: 1),
+      UIColor(red: 0.9, green: 0.33, blue: 0.29, alpha: 1),
+      UIColor(red: 0.97, green: 0.79, blue: 0.28, alpha: 1),
+      UIColor(red: 0.49, green: 0.76, blue: 0.42, alpha: 1),
+      UIColor(red: 0.31, green: 0.66, blue: 0.88, alpha: 1),
       UIColor(red: 0.97, green: 0.66, blue: 0.7, alpha: 1),
     ]
     let flagWidth = unit * 0.034
@@ -1492,7 +1544,7 @@ final class TownScene: SKScene {
     for (index, color) in colors.enumerated() {
       let path = CGMutablePath()
       for flag in garland.flags where flag.color == index {
-        let top = CGPoint(x: CGFloat(flag.x), y: h * CGFloat(flag.yFraction) - 1)
+        let top = CGPoint(x: CGFloat(flag.x), y: fy(CGFloat(flag.yFraction)) - 1)
         path.move(to: CGPoint(x: top.x - flagWidth / 2, y: top.y))
         path.addLine(to: CGPoint(x: top.x + flagWidth / 2, y: top.y))
         path.addLine(to: CGPoint(x: top.x, y: top.y - flagHeight))
@@ -1520,7 +1572,7 @@ final class TownScene: SKScene {
     node.name = object.id.uuidString
     let side = objectSize * CGFloat(spot.scale)
     node.size = CGSize(width: side, height: side)
-    node.position = CGPoint(x: CGFloat(spot.x), y: h * CGFloat(spot.yFraction))
+    node.position = CGPoint(x: CGFloat(spot.x), y: fy(CGFloat(spot.yFraction)))
     let motion = FestiveLayout.motion(spot.style, reduceMotion: reduceMotion)
     let phase = Double(spot.index) * 0.45
     switch spot.style {
@@ -1531,7 +1583,8 @@ final class TownScene: SKScene {
       node.zPosition = -30
       if let ropeY = spot.ropeY {
         let string = SKShapeNode(
-          rect: CGRect(x: -1.5, y: 0, width: 3, height: h * CGFloat(ropeY - spot.yFraction) + 2))
+          rect: CGRect(
+            x: -1.5, y: 0, width: 3, height: fy(CGFloat(ropeY)) - fy(CGFloat(spot.yFraction)) + 2))
         string.fillColor = Self.outline
         string.strokeColor = .clear
         string.zPosition = -1
@@ -1572,67 +1625,5 @@ final class TownScene: SKScene {
       pulse.timingMode = .easeInEaseOut
       node.run(.sequence([.wait(forDuration: phase), .repeatForever(pulse)]))
     }
-  }
-
-  // MARK: クローゼット
-
-  private func showCloset(_ all: [PlacedObject]) {
-    let placed = all.filter { $0.kind == .clothes }
-    let ids = Set(placed.map(\.id))
-    for node in children
-    where node.name.flatMap(UUID.init(uuidString:)).map({ !ids.contains($0) }) ?? false {
-      node.removeFromParent()
-    }
-    shown = shown.intersection(ids)
-    var clothesCount = 0
-    for object in placed where !shown.contains(object.id) {
-      shown.insert(object.id)
-      let image = WordArt.image(word: object.baseWord, size: 240)
-      let node = SKSpriteNode(texture: SKTexture(image: image))
-      node.name = object.id.uuidString
-      node.size = CGSize(width: 160, height: 160)
-      addChild(node)
-      hangClothes(node, slot: clothesCount + shownClothes)
-      clothesCount += 1
-    }
-    shownClothes += clothesCount
-  }
-
-  /// 服: 空の高いところの横木にハンガーでかかって、ゆらゆら揺れる（クローゼットの試作。D53）。
-  private func hangClothes(_ node: SKSpriteNode, slot: Int) {
-    let perRow = max(Int((size.width - 160) / 150), 1)
-    let column = slot % perRow
-    let row = slot / perRow
-    let railY = size.height - 30 - CGFloat(row) * 190
-    // 横木は、段ごとに1本（着る物が増えて2段目からも出る。D178）。
-    if childNode(withName: "rail\(row)") == nil {
-      let rail = SKShapeNode(
-        rect: CGRect(x: 40, y: railY, width: size.width - 80, height: 6), cornerRadius: 3)
-      rail.fillColor = UIColor(red: 0.55, green: 0.38, blue: 0.22, alpha: 1)
-      rail.strokeColor = .clear
-      rail.name = "rail\(row)"
-      rail.zPosition = 1
-      addChild(rail)
-    }
-    node.size = CGSize(width: 120, height: 120)
-    node.anchorPoint = CGPoint(x: 0.5, y: 0.92)
-    node.position = CGPoint(x: 100 + CGFloat(column) * 150, y: railY - 18)
-    node.zPosition = 2
-    let hook = SKShapeNode(rect: CGRect(x: -2, y: 0, width: 4, height: 18))
-    hook.fillColor = .gray
-    hook.strokeColor = .clear
-    hook.position = .zero
-    node.addChild(hook)
-    let amplitude = 0.12 + 0.03 * CGFloat(slot % 3)
-    let swing = SKAction.sequence([
-      .rotate(toAngle: amplitude, duration: 0.9), .rotate(toAngle: -amplitude, duration: 1.8),
-      .rotate(toAngle: 0, duration: 0.9),
-    ])
-    swing.timingMode = .easeInEaseOut
-    node.run(
-      .sequence([
-        .wait(forDuration: Double(slot % 5) * 0.4),
-        .repeatForever(swing),
-      ]))
   }
 }

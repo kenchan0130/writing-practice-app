@@ -148,7 +148,9 @@ struct ContentView: View {
   }
   /// 鍵の画面に出しているもの（nil なら出さない。D160）。元の画面の上に重ねる。
   @State private var lockedScript: Script?
-  @State private var showsGate = false
+  /// 保護者用のシート（D217）。確認から保護者用の画面まで、1枚の標準のシートの中で入れ替える。
+  @State private var showsParentSheet = false
+  /// そのシートの中で、確認を通って保護者用の画面を出しているか。
   @State private var showsParentArea = false
   @Environment(\.scenePhase) private var scenePhase
   /// はじめての流れ（D23）。出していないときは nil。
@@ -156,12 +158,14 @@ struct ContentView: View {
   @State private var showsProfilePicker = false
   /// おたのしみ ボックスを あける画面を出しているか（§3.3）。
   @State private var showsTreatBox = false
+  /// ホームの「たからもの」ボタンの場所（箱が飛び出す・戻る先。D219）。
+  @State private var treasureFrame: CGRect = .zero
   /// まちを、ステッカーの入れ物を開いて始めるか（おたのしみ ボックスの「まちに はる」から）。
   @State private var townStartsWithStickers = false
   /// まちを、キャラクターのいえが見える所から始めるか（いえから「←」で戻ったとき。D213）。
   @State private var townFocusHouse = false
-  /// 子どもの切り替えのために保護者用の確認を出しているか。
-  @State private var gateForSwitch = false
+  /// 子どもの切り替えのために保護者用の確認（`.form` のシート）を出しているか。
+  @State private var showsSwitchGate = false
   private let store = ProgressStore.shared
   private var gate: ParentGate { gateStore.gate }
   /// 子どもが書く画面（字・ことば・しりとりの ことば・はじめての流れの後半）にいるか（D197）。
@@ -179,7 +183,8 @@ struct ContentView: View {
   private var screenKey: ScreenKey {
     ScreenKey(
       waiting: store.isWaitingForFirstImport, onboarding: String(describing: onboarding),
-      screen: String(describing: screen))
+      // まち と いえ は、1つの画面（たからもの）の中で横にすべるので、同じ印にする（D219）。
+      screen: screen == .house ? String(describing: Screen.town) : String(describing: screen))
   }
 
   /// 「←」を出す画面（子どもの画面すべて。ホームと、はじめての流れ以外）。
@@ -215,7 +220,8 @@ struct ContentView: View {
     // 声の字幕（§3.9）。「←」・タブの段の下に出す。画面に同じ文があるときは出さない。
     .overlay {
       if showsCaption {
-        CaptionBubble(top: captionTop)
+        CaptionBubble(
+          onScreen: lockedScript == nil ? [] : LockScreenView.onScreenLines, top: captionTop)
       }
     }
     .childBackground()
@@ -236,32 +242,7 @@ struct ContentView: View {
       }
     }
     // 子どもの画面のダイアログは、標準のシートではなく独自のポップな見た目で出す（D155）。
-    .onChange(of: showsGate) { _, shows in
-      if shows {
-        PopPresenter.shared.show(id: "gate", showsClose: false) {
-          ParentGateSheet(
-            store: gateStore,
-            onPassed: {
-              showsGate = false
-              if gateForSwitch {
-                gateForSwitch = false
-                // 切り替えのための確認は、ここで使い切る。子どもが長押しで保護者用の画面へ入れないように（D193）。
-                gateStore.send(.close)
-                showsProfilePicker = true
-              } else {
-                showsParentArea = true
-              }
-            },
-            onCancel: {
-              showsGate = false
-              gateForSwitch = false
-              gateStore.send(.close)
-            })
-        }
-      } else {
-        PopPresenter.shared.dismiss(id: "gate")
-      }
-    }
+    // 保護者の確認と保護者用の画面は、標準のシートで出す（D217）。
     .onChange(of: showsProfilePicker) { _, shows in
       if shows {
         PopPresenter.shared.show(
@@ -276,16 +257,23 @@ struct ContentView: View {
         PopPresenter.shared.dismiss(id: "profile")
       }
     }
-    .overlay {
-      if let lockedScript {
-        LockScreenView(script: lockedScript) { self.lockedScript = nil }
-          .transition(Motion.overlayTransition)
+    // 鍵のカードは、共通の重ねる表示（PopHost）のまん中のカードで出す（D220）。
+    .onChange(of: lockedScript) { _, script in
+      if let script {
+        PopPresenter.shared.show(
+          id: "lock", dismissesOnBackdrop: true, closeIdentifier: "lockClose", sound: nil,
+          onDismiss: { lockedScript = nil }
+        ) {
+          LockScreenView(script: script) { lockedScript = nil }
+        }
+      } else {
+        PopPresenter.shared.dismiss(id: "lock")
       }
     }
-    .animation(Motion.gentle, value: lockedScript)
     .overlay {
       if showsTreatBox {
         TreatBoxOpeningView(
+          origin: treasureFrame,
           onTown: {
             showsTreatBox = false
             townStartsWithStickers = true
@@ -294,18 +282,38 @@ struct ContentView: View {
           },
           onClose: { showsTreatBox = false }
         )
-        .transition(Motion.overlayTransition)
+        .transition(.opacity)
       }
     }
     .animation(Motion.gentle, value: showsTreatBox)
     .overlay { PopHost() }
-    .fullScreenCover(isPresented: $showsParentArea) {
-      ParentAreaView(
-        onClose: {
-          gateStore.send(.close)
-          showsParentArea = false
+    .sheet(
+      isPresented: $showsParentSheet,
+      onDismiss: {
+        gateStore.send(.close)
+        showsParentArea = false
+      }
+    ) {
+      ParentSheetView(
+        gateStore: gateStore, showsParentArea: $showsParentArea,
+        onClose: { showsParentSheet = false })
+    }
+    .sheet(
+      isPresented: $showsSwitchGate,
+      onDismiss: {
+        // 切り替えのための確認は、ここで使い切る。子どもが長押しで保護者用の画面へ入れないように（D193）。
+        gateStore.send(.close)
+      }
+    ) {
+      ParentGateSheet(
+        store: gateStore,
+        onPassed: {
+          showsSwitchGate = false
+          showsProfilePicker = true
         },
-        onActivity: { gateStore.send(.touched) })
+        onCancel: { showsSwitchGate = false }
+      )
+      .presentationSizing(.form)
     }
     // 保護者用の画面は、5分操作がなければ閉じる（D49）。開いているあいだ1秒ごとと、アプリに戻ったときに確かめる。
     .onChange(of: showsParentArea) { _, shows in
@@ -322,11 +330,11 @@ struct ContentView: View {
       }
     }
     .onChange(of: gateStore.parentAreaExpired) { _, expired in
-      if expired { showsParentArea = false }
+      if expired { showsParentSheet = false }
     }
     #if DEBUG
       .onAppear {
-        if UserDefaults.standard.bool(forKey: "showGate") { showsGate = true }
+        if UserDefaults.standard.bool(forKey: "showGate") { showsParentSheet = true }
         // 確かめ用: `-orientation landscape|portrait` で向きを決める（スクリーンショット・UI テスト用）。
         if let name = UserDefaults.standard.string(forKey: "orientation"),
           let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
@@ -360,7 +368,10 @@ struct ContentView: View {
         }
         // 確かめ用: `-treatBox open`（あける前）・`-treatBox opened`（あいたところ）で、おたのしみ ボックスを出す。
         if UserDefaults.standard.string(forKey: "treatBox") != nil { showsTreatBox = true }
-        if UserDefaults.standard.string(forKey: "openParent") != nil { showsParentArea = true }
+        if UserDefaults.standard.string(forKey: "openParent") != nil {
+          showsParentSheet = true
+          showsParentArea = true
+        }
       }
     #endif
   }
@@ -380,14 +391,20 @@ struct ContentView: View {
         }
       } else if let screen {
         if let tab = treasureTab(screen) {
-          // たからもの（まち・いえ）は、「←」の右に大きなタブを出す（D212・D213・D216）。
-          screenWithHeader(screen) {
-            TreasureTabs(selection: tab) { switchTreasure(to: $0) }
-          }
+          // たからもの（まち・いえ）は、絵が画面いっぱい。上の真ん中に、大きなタブが浮かぶ（D212・D213・D219）。
+          TreasureView(
+            tab: tab, startsWithStickers: townStartsWithStickers, focusHouse: townFocusHouse,
+            onSelect: { switchTreasure(to: $0) },
+            onHouse: { switchTreasure(to: .house) },
+            onCloset: {
+              closetFromHouse = true
+              self.screen = .closet
+            },
+            onKotoba: { goToWords() })
         } else if let title = TownTitle.text(for: screen) {
           screenWithHeader(screen) {
             Text(title)
-              .font(.learning(36))
+              .font(.ui(36, bold: true))
               .foregroundStyle(Theme.ink)
               .lineLimit(1)
               .minimumScaleFactor(0.6)
@@ -584,16 +601,8 @@ struct ContentView: View {
           },
           onLocked: { lockedScript = $0 })
       }
-    case .town:
-      TownView(
-        startsWithStickers: townStartsWithStickers, focusHouse: townFocusHouse,
-        onHouse: { switchTreasure(to: .house) })
-    case .house:
-      HouseView {
-        closetFromHouse = true
-        self.screen = .closet
-      }
-    case .closet: TownView(layer: .closet)
+    case .town, .house: EmptyView()  // たからもの（`TreasureView`）が出す
+    case .closet: ClosetView()
     }
   }
 
@@ -680,85 +689,23 @@ struct ContentView: View {
     }
   }
 
-  /// ホーム: 大きなボタンは もじ と ことば の2つだけ（学ぶ所）。まちは ごほうびの置き場なので、上の列に置く（D212）。
-  /// 顔・まち・歯車は上の列。高さが足りない端末（11インチの横向きなど）では、絵とボタンを少し小さくする。
+  /// ホーム（D219。`HomeView`）。
   private var home: some View {
-    GeometryReader { proxy in
-      let compact = proxy.size.height < 900
-      ScrollView(.vertical, showsIndicators: false) {
-        homeContent(compact: compact, width: proxy.size.width)
-          .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-      }
-      .scrollBounceBehavior(.basedOnSize)
-    }
-  }
-
-  private func homeContent(compact: Bool, width: CGFloat) -> some View {
-    VStack(spacing: 0) {
-      HStack {
-        // 使う子（D16）。押すと切り替えのシートを出す。
-        Button {
-          if store.confirmsProfileSwitch, !gate.isOpen(at: Date().timeIntervalSince1970) {
-            gateForSwitch = true
-            showsGate = true
-          } else {
-            showsProfilePicker = true
-          }
-        } label: {
-          ProfileFace(face: store.currentProfile?.face ?? ProgressStore.faces[0], size: 64)
-            .frame(width: 104, height: 104)
-            .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
-            .softShadow()
+    HomeView(
+      showsTreatBox: showsTreatBox,
+      onMoji: { screen = .map },
+      onKotoba: { goToWords() },
+      onTown: { openTown() },
+      onSwitchProfile: {
+        if store.confirmsProfileSwitch, !gate.isOpen(at: Date().timeIntervalSince1970) {
+          showsSwitchGate = true
+        } else {
+          showsProfilePicker = true
         }
-        .buttonStyle(.childPress)
-        .accessibilityLabel("つかう こを かえる")
-        Spacer()
-        // たからもの（まち・いえ）: 集めた物が たまる ごほうびの場所（D212）。もじ・ことばと並べず、上の列に置く。
-        TownEntryButton { openTown() }
-        Spacer()
-        // 保護者用の入口（D49）。2秒の長押しで開く（§5.3）。ゲートで守られているので、顔と同じ大きさ（D212）。
-        Image(systemName: "gearshape.fill")
-          .font(.system(size: 48))
-          .foregroundStyle(Theme.inkSoft)
-          .frame(width: 104, height: 104)
-          .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
-          .softShadow()
-          .contentShape(.rect)
-          .onLongPressGesture(minimumDuration: 2) { openParentArea() }
-          .accessibilityLabel("保護者用の画面")
-          .accessibilityAddTraits(.isButton)
-          .accessibilityAction { openParentArea() }
-      }
-      .padding(.horizontal, 32)
-      .padding(.top, 12)
-      Spacer(minLength: 8)
-      // 主人公。押すと、手をふる（D212）。
-      HomeCharacter(
-        artSize: compact ? 200 : min(max(width * 0.42, 260), 380), showsCaption: !showsTreatBox)
-      Spacer(minLength: 8)
-      HStack(spacing: 32) {
-        HomeButton(
-          title: "もじ", systemImage: "character.book.closed.fill", color: Theme.accent,
-          compact: compact
-        ) {
-          screen = .map
-        }
-        HomeButton(
-          title: "ことば", systemImage: "text.bubble.fill", color: Theme.blue, compact: compact
-        ) {
-          wordStart = nil
-          wordFromCard = false
-          wordFromCards = false
-          wordFromZukan = false
-          wordFromLetterWords = false
-          selectedPlace = nil
-          selectedTheme = nil
-          screen = .places
-        }
-      }
-      .padding(.horizontal, 32)
-      Spacer(minLength: 24)
-    }
+      },
+      onParent: { openParentArea() },
+      treasureFrame: $treasureFrame
+    )
     // アプリを開いたまま日付が変わったら（夜中をまたぐ、時計が変わる、アプリに戻る）、おたのしみ ボックスを
     // 今日の分に読み直す（D194）。
     .modifier(DayRefresh(token: $dayToken))
@@ -766,6 +713,18 @@ struct ContentView: View {
     .onChange(of: boxWaitsOnHome, initial: true) { _, waits in
       if waits { showsTreatBox = true }
     }
+  }
+
+  /// 「ことば」（まちの地図）へ。ホームの「ことば」と、何もない まちの案内から。
+  private func goToWords() {
+    wordStart = nil
+    wordFromCard = false
+    wordFromCards = false
+    wordFromZukan = false
+    wordFromLetterWords = false
+    selectedPlace = nil
+    selectedTheme = nil
+    screen = .places
   }
 
   private func openTown() {
@@ -808,11 +767,9 @@ struct ContentView: View {
   }
 
   private func openParentArea() {
-    if gate.isOpen(at: Date().timeIntervalSince1970) {
-      showsParentArea = true
-    } else {
-      showsGate = true
-    }
+    // 確認が有効なら、シートを出した最初から保護者用の画面。そうでなければ確認から（D217）。
+    showsParentArea = gate.isOpen(at: Date().timeIntervalSince1970)
+    showsParentSheet = true
   }
 }
 
@@ -827,114 +784,6 @@ private struct PreparingView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .accessibilityElement(children: .combine)
-  }
-}
-
-/// ホームの大きなボタン（約104pt 以上。D101）。丸い大きな形とやわらかい影（D152）。2つだけなので、大きく出す（D212）。
-private struct HomeButton: View {
-  var title: LocalizedStringKey
-  var systemImage: String
-  var color: Color
-  /// 高さが足りないとき（11インチの横向きなど）は低くする。
-  var compact = false
-  var action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      VStack(spacing: compact ? 8 : 20) {
-        Image(systemName: systemImage).font(.system(size: compact ? 64 : 96, weight: .bold))
-        Text(title).font(.ui(compact ? 40 : 52, bold: true))
-      }
-      .foregroundStyle(.white)
-      .frame(maxWidth: .infinity, minHeight: compact ? 170 : 280)
-      .background(color.gradient, in: .rect(cornerRadius: Theme.Radius.button))
-      .softShadow()
-    }
-    .buttonStyle(.childPress)
-  }
-}
-
-/// ホームの上の列の「たからもの」（D212）。集めた物が たまる ごほうびの場所（まち・いえ）の入口。丸い形で、たからばこの絵を見せる。
-private struct TownEntryButton: View {
-  var action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      VStack(spacing: 0) {
-        Image("part-takaramono")
-          .resizable()
-          .scaledToFit()
-          .frame(width: 84, height: 66)
-        Text("たからもの").font(.ui(18, bold: true)).foregroundStyle(Theme.ink)
-          .lineLimit(1).minimumScaleFactor(0.75)
-      }
-      .frame(width: 136, height: 136)
-      .background(Circle().fill(.white.opacity(0.92)))
-      .overlay(Circle().stroke(Theme.green, lineWidth: 5))
-      .softShadow()
-      .contentShape(.circle)
-    }
-    .buttonStyle(.childPress)
-    .accessibilityLabel("たからもの")
-    .accessibilityIdentifier("townButton")
-  }
-}
-
-/// ホームのキャラクター。押すと、手をふる（D212）。夜は、ときどき目をとじる（§3.5）。
-/// 声の字幕は、このキャラクターの吹き出しに出す（D216）。
-private struct HomeCharacter: View {
-  /// キャラクターの絵の大きさ。
-  var artSize: CGFloat = 220
-  /// 声の字幕を、吹き出しに出すか（おたのしみ ボックスが出ているあいだは出さない）。
-  var showsCaption = true
-  /// はじめての流れで選んだキャラクター（D39）。
-  private var character: MainCharacter { ProgressStore.shared.mainCharacter }
-  @State private var waving = false
-  @State private var hop = false
-  @State private var waveTask: Task<Void, Never>?
-
-  private var line: String {
-    if showsCaption, let caption = VoicePlayer.shared.caption { return caption }
-    return waving ? String(localized: "やあ！") : String(localized: "たのしく\nかこうね！")
-  }
-
-  var body: some View {
-    VStack(spacing: 4) {
-      SpeechBubble(tail: .down, tailOffset: -24, tilt: -2, popKey: line) {
-        Text(line)
-          .font(.ui(32, bold: true))
-          // 2行とも出す（高さが足りないときに「…」で切れないように）。
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      .animation(nil, value: line)
-      Button {
-        waving = true
-        withAnimation(Motion.pop) { hop = true }
-        waveTask?.cancel()
-        waveTask = Task {
-          try? await Task.sleep(for: .seconds(1.2))
-          guard !Task.isCancelled else { return }
-          waving = false
-          withAnimation(Motion.gentle) { hop = false }
-        }
-      } label: {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
-          let sleepy =
-            TownClock.phase(now: timeline.date).isSleepy
-            && Int(timeline.date.timeIntervalSinceReferenceDate) % 9 >= 6
-          MainCharacterArt(
-            character: character, size: artSize,
-            pose: waving ? .wave : sleepy ? .sleep : .normal)
-        }
-        .frame(width: artSize, height: artSize)
-        .offset(y: hop ? -16 : 0)
-      }
-      .buttonStyle(.childPress)
-      .padding(.top, 12)
-      .accessibilityLabel("しゅじんこう")
-      .accessibilityIdentifier("homeCharacter")
-    }
-    .frame(maxWidth: 480)
   }
 }
 

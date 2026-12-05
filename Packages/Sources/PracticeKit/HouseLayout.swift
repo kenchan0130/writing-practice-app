@@ -147,13 +147,13 @@ public enum HouseLayout {
       }
     case .floor:
       return [
-        HouseSlot(spot: .floor, index: 0, x: 0.2, y: 0.2, scale: 1.25),
-        HouseSlot(spot: .floor, index: 1, x: 0.8, y: 0.2, scale: 1.25),
+        HouseSlot(spot: .floor, index: 0, x: 0.3, y: 0.2, scale: 1.25),
+        HouseSlot(spot: .floor, index: 1, x: 0.7, y: 0.2, scale: 1.25),
       ]
     case .wall:
       return [
-        HouseSlot(spot: .wall, index: 0, x: 0.84, y: 0.7, scale: 0.8),
-        HouseSlot(spot: .wall, index: 1, x: 0.5, y: 0.87, scale: 0.8),
+        HouseSlot(spot: .wall, index: 0, x: 0.86, y: 0.62, scale: 0.8),
+        HouseSlot(spot: .wall, index: 1, x: 0.5, y: 0.79, scale: 0.8),
       ]
     }
   }

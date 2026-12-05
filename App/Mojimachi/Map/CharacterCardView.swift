@@ -43,91 +43,170 @@ struct CharacterCardView: View {
   }
 
   var body: some View {
-    VStack(spacing: 32) {
-      Text(String(char))
-        .font(.learning(220))
-        .foregroundStyle(Theme.ink)
-        .frame(maxWidth: .infinity)
-        .frame(height: 280)
-        .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.paper))
-        .overlay(
-          RoundedRectangle(cornerRadius: Theme.Radius.paper).stroke(
-            Theme.accent.opacity(0.7), lineWidth: 4)
-        )
-        .softShadow()
-        .padding(.horizontal, 48)
-      HStack(spacing: 24) {
-        Button(action: onWrite) {
-          Label("かく", systemImage: "pencil.line")
-            .font(.ui(56, bold: true))
-            .foregroundStyle(.white)
-            .frame(maxWidth: 480, minHeight: 140)
-            .background(Theme.accent.gradient, in: .rect(cornerRadius: 70))
-            .softShadow()
-        }
-        .buttonStyle(.childPress)
-        if canSearch {
-          Button(action: onSearch) {
-            Label("ことばを さがす", systemImage: "magnifyingglass")
-              .font(.ui(34, bold: true))
-              .foregroundStyle(.white)
-              .padding(.horizontal, 28)
-              .frame(minHeight: 140)
-              .background(Theme.blue.gradient, in: .rect(cornerRadius: 70))
-              .softShadow()
+    GeometryReader { proxy in
+      if proxy.size.width > proxy.size.height {
+        landscape(proxy.size)
+      } else {
+        portrait(proxy.size)
+      }
+    }
+    .belowBackButton()
+  }
+
+  // MARK: - 横向き: 左に紙、右に「かく」とことば（2列の格子）
+
+  private func landscape(_ size: CGSize) -> some View {
+    let side = min(size.height - 24, size.width * 0.44)
+    return HStack(alignment: .top, spacing: 32) {
+      paper(side: side)
+      VStack(alignment: .leading, spacing: 20) {
+        writeButton
+        if hasWordSection {
+          wordHeader
+          ScrollView(.vertical, showsIndicators: false) {
+            LazyVGrid(
+              columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16
+            ) { wordCards(width: nil) }
+            .padding(.bottom, 8)
           }
-          .buttonStyle(.childPress)
-          .accessibilityIdentifier("searchWords")
+          .scrollClipDisabled()
+        } else {
+          Spacer(minLength: 0)
         }
       }
-      .padding(.horizontal, 48)
-      if !words.isEmpty {
-        Text("この もじの ことば").font(.ui(28, bold: true)).foregroundStyle(Theme.inkSoft)
+      .frame(maxHeight: .infinity, alignment: .top)
+    }
+    .padding(.horizontal, 40)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+  }
+
+  // MARK: - 縦向き: 紙 → 「かく」 → ことば（2段の格子）
+
+  private func portrait(_ size: CGSize) -> some View {
+    let side = min(size.width - 96, size.height * 0.42)
+    return VStack(spacing: 20) {
+      paper(side: side)
+      writeButton.padding(.horizontal, 48)
+      if hasWordSection {
+        wordHeader.padding(.horizontal, 48)
         ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 20) {
-            ForEach(words, id: \.item.entry.text) { entry in
-              WordCard(item: entry.item, locked: entry.script != nil) {
-                if let script = entry.script { onLocked(script) } else { onWord(entry.item.entry.text) }
-              }
-            }
-          }
-          .padding(.horizontal, 32)
+          LazyHGrid(
+            rows: Array(repeating: GridItem(.fixed(170), spacing: 16), count: 2), spacing: 16
+          ) { wordCards(width: 176) }
+          .padding(.horizontal, 48)
         }
         .scrollClipDisabled()
-        .frame(height: 200)
+        .frame(height: 170 * 2 + 16)
       }
       Spacer(minLength: 0)
     }
-    .padding(.top, 8)
-    .belowBackButton()
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private var hasWordSection: Bool { !words.isEmpty || canSearch }
+
+  /// 紙。字を大きく見せる。押すと書く画面へ（「かく」と同じ）。オレンジの枠は書く紙だけなので、付けない。
+  private func paper(side: CGFloat) -> some View {
+    Button(action: onWrite) {
+      Text(String(char))
+        .font(.learning(side * 0.66))
+        .foregroundStyle(Theme.ink)
+        .frame(width: side, height: side)
+        .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.paper))
+        .overlay(alignment: .bottomTrailing) {
+          Image(systemName: "pencil.line").font(.system(size: 36, weight: .bold))
+            .foregroundStyle(Theme.inkSoft).padding(24)
+        }
+        .softShadow()
+    }
+    .buttonStyle(.childPress)
+    .accessibilityLabel(String(char))
+    .accessibilityIdentifier("cardPaper")
+  }
+
+  /// 「かく」。この画面で色がつく、進むボタン。
+  private var writeButton: some View {
+    Button(action: onWrite) {
+      Label("かく", systemImage: "pencil.line")
+        .font(.ui(48, bold: true))
+        .foregroundStyle(.white)
+        .frame(maxWidth: .infinity, minHeight: 120)
+        .background(Theme.green, in: .rect(cornerRadius: Theme.Radius.button))
+        .softShadow()
+    }
+    .buttonStyle(.childPress)
+  }
+
+  @ViewBuilder
+  private func wordCards(width: CGFloat?) -> some View {
+    ForEach(words, id: \.item.entry.text) { entry in
+      WordCard(item: entry.item, locked: entry.script != nil, width: width) {
+        if let script = entry.script { onLocked(script) } else { onWord(entry.item.entry.text) }
+      }
+    }
+  }
+
+  /// 「ことばを さがす」（もじから さがす。D181）。ことばの列の見出しの右に、いつも見える形で置く（D218）。
+  /// 列の最後に置くと、ことばが多い字では画面の外になって気づかれないため。
+  @ViewBuilder
+  private var moreButton: some View {
+    if canSearch {
+      Button(action: onSearch) {
+        Label("もっと みる", systemImage: "magnifyingglass")
+          .font(.ui(26, bold: true))
+          .foregroundStyle(Theme.ink)
+          .padding(.horizontal, 28)
+          .frame(minHeight: 104)
+          .background(.white, in: .capsule)
+          .softShadow()
+      }
+      .buttonStyle(.childPress)
+      .accessibilityIdentifier("searchWords")
+    }
+  }
+
+  /// 見出しと「もっと みる」。
+  private var wordHeader: some View {
+    HStack(spacing: 16) {
+      Text("この もじの ことば").font(.ui(28, bold: true)).foregroundStyle(Theme.inkSoft)
+      Spacer(minLength: 0)
+      moreButton
+    }
   }
 }
 
 private struct WordCard: View {
   var item: WordArt.Item
   var locked = false
+  var width: CGFloat?
   var action: () -> Void
 
   var body: some View {
     Button(action: action) {
       VStack(spacing: 8) {
-        Image(WordArt.assetName(item))
-          .renderingMode(locked ? .template : .original)
-          .resizable().scaledToFit()
-          .foregroundStyle(Theme.ink.opacity(0.28))
-          .frame(height: 96)
+        // ねむっている見た目（D220）: 鍵のことばは、絵を うすい色のまま見せて「zzz」の印を付ける。
+        Group {
+          if locked {
+            Image(WordArt.assetName(item)).resizable().scaledToFit().sleepingPicture()
+          } else {
+            Image(WordArt.assetName(item)).resizable().scaledToFit()
+          }
+        }
+        .frame(height: 96)
+        .accessibilityHidden(true)
         if locked {
-          Image(systemName: "lock.fill").font(.system(size: 28)).foregroundStyle(Theme.inkSoft)
-            .frame(height: 38)
+          SleepingMark(size: 30).frame(height: 38)
         } else {
           Text(item.entry.text).font(.learning(30)).foregroundStyle(Theme.ink)
+            .lineLimit(1).minimumScaleFactor(0.6)
         }
       }
-      .frame(minWidth: 160, minHeight: 180)
-      .padding(.horizontal, 12)
+      .padding(.horizontal, 8)
+      .frame(maxWidth: width == nil ? .infinity : width, minHeight: 170)
       .background(Color(item.color).opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card))
       .softShadow()
     }
     .buttonStyle(.childPress)
+    .accessibilityLabel(locked ? String(localized: "ねむっている ことば") : item.entry.text)
   }
 }

@@ -59,6 +59,7 @@ struct ParentGateFeatureTests {
         $0.input = ""
         _ = $0.gate.answer(1, at: 1000)
         $0.message = "もう一度どうぞ。あと \(remaining) 回試せます"
+        $0.wrongCount += 1
       }
     }
     await Self.type(store, "1")
@@ -66,6 +67,7 @@ struct ParentGateFeatureTests {
       $0.input = ""
       _ = $0.gate.answer(1, at: 1000)
       $0.message = "31 秒待ってから試してください"
+      $0.wrongCount += 1
     }
     #expect(!store.state.gate.isOpen(at: 1000))
     // ロック中は正しい答えでも通らない。
@@ -74,6 +76,7 @@ struct ParentGateFeatureTests {
       $0.input = ""
       _ = $0.gate.answer(36, at: 1000)
       $0.message = "31 秒待ってから試してください"
+      $0.wrongCount += 1
     }
     #expect(store.state.outcome == nil)
   }
@@ -106,6 +109,7 @@ struct ParentGateFeatureTests {
     }
     await store.receive(.deviceAuthFinished(false)) {
       $0.message = "iPad の確認ができませんでした"
+      $0.wrongCount += 1
     }
     // 確認に失敗したら、かけ算が合っていても開いたままにしない（D193）。
     #expect(!store.state.gate.isOpen(at: 1000))
@@ -129,11 +133,13 @@ struct ParentGateFeatureTests {
     #expect(!store.state.gate.isOpen(at: 1000))
   }
 
-  @Test("やめるで閉じる。「消す」で入力を消す")
+  @Test("やめるで閉じる。「消す」で1字ずつ消す")
   func cancelAndClear() async {
     let store = Self.store()
     await Self.type(store, "12")
+    await store.send(.keyPressed("消す")) { $0.input = "1" }
     await store.send(.keyPressed("消す")) { $0.input = "" }
+    await store.send(.keyPressed("消す"))
     await store.send(.cancelTapped) { $0.outcome = .cancelled }
     await store.send(.opened) { $0.outcome = nil }
   }

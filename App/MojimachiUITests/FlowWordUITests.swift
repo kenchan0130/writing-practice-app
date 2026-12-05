@@ -82,7 +82,7 @@ final class FlowWordUITests: MojimachiUITestCase {
     XCTAssertEqual(dog.label, "ねむっている ことば")
     tap(dog, "鍵の dog")
     XCTAssertTrue(app.staticTexts["lockTitle"].waitForExistence(timeout: 10), "鍵の画面が出ない")
-    tap(button("もどる"), "鍵の画面の ←")
+    closeLockCard()
     // cat を書く。選べることばは、開いているものだけ（cat）。
     tap(button("cat"), "cat のカード")
     let header = app.descendants(matching: .any)["wordHeader"].firstMatch

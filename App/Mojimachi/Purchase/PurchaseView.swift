@@ -1,85 +1,145 @@
 import EntitlementKit
 import SwiftUI
 
-/// 保護者用の画面の「購入」（D95・§5.3）。子どもの画面には価格や購入を出さない（D3）。
+/// 保護者用の画面の「購入」（D95・§5.3・D217）。子どもの画面には価格や購入を出さない（D3）。
+/// 文字ごとに1行。「すべての文字」は上に少し大きく置く。
 struct PurchaseView: View {
   private let purchases = PurchaseStore.shared
   private let store = ProgressStore.shared
 
+  private var entitlements: Entitlements { purchases.entitlements }
+
   var body: some View {
     Form {
+      allSection
       Section {
-        LabeledContent("使える文字") {
-          Text("\(purchases.entitlements.unlockedScriptCount) / \(Script.allCases.count)")
-        }
-        ForEach(Script.allCases, id: \.self) { script in
-          LabeledContent(Self.name(script)) {
-            Group {
-              if purchases.entitlements.isUnlocked(script) {
-                Text("使えます").foregroundStyle(.green)
-              } else {
-                Text("お試し").foregroundStyle(.secondary)
-              }
-            }
-          }
-        }
-      }
-      Section {
-        if purchases.entitlements.offers.isEmpty {
-          Text("すべて開いています").font(.headline)
-        }
-        ForEach(purchases.entitlements.offers, id: \.self) { id in
-          HStack {
-            VStack(alignment: .leading, spacing: 4) {
-              Text(purchases.products[id]?.displayName ?? Self.title(id)).font(.headline)
-              if id.isAllOpen {
-                Text("いまある文字と、これから追加する文字が、すべて使えます。")
-                  .font(.caption).foregroundStyle(.secondary)
-              }
-            }
-            Spacer()
-            if let price = purchases.price(id) {
-              Button(price) { Task { await purchases.buy(id) } }
-                .buttonStyle(.borderedProminent)
-                .disabled(purchases.isWorking)
-            } else {
-              // 価格を読めないときは、金額を出さない（D193）。
-              Text("読み込めませんでした").foregroundStyle(.secondary)
-              Button("もう一度") { Task { await purchases.refresh() } }
-                .buttonStyle(.bordered)
-            }
-          }
-        }
-        if let message = purchases.message {
-          Text(message).foregroundStyle(.secondary)
-        }
+        row(.hiragana)
+        row(.katakana)
+        row(.abc)
       } header: {
-        Text("商品")
+        Text("文字")
       } footer: {
         Text("ひらがなはずっと無料です。ファミリー共有で家族も使えます。")
+      }
+      if let message = purchases.message {
+        Section { Text(message).foregroundStyle(.secondary) }
       }
       Section {
         Button("購入を復元") { Task { await purchases.restore() } }
           .disabled(purchases.isWorking)
       }
-      Section("お試しで書けるもの") {
-        ForEach(Script.paid, id: \.self) { script in
-          LabeledContent(Self.name(script)) {
-            // ことばは、そのことばが入るまで出さない（D72・D193）。
-            Text(String(Trial.characters(for: script)))
-          }
-        }
-      }
     }
     .navigationTitle("購入")
+    .parentDetailWidth()
+    .animation(.default, value: entitlements.purchases.count)
+    .sensoryFeedback(.success, trigger: entitlements.unlockedScriptCount)
     .task { await purchases.refresh() }
+  }
+
+  // MARK: - すべての文字
+
+  @ViewBuilder
+  private var allSection: some View {
+    Section {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 14) {
+          ForEach(["あ", "ア", "A", "7"], id: \.self) { glyph in
+            Text(glyph)
+              .font(.system(size: 32, weight: .semibold, design: .rounded))
+              .frame(width: 56, height: 56)
+              .background(Theme.accent.opacity(0.18), in: .rect(cornerRadius: 14))
+          }
+        }
+        Text("すべての文字").font(.title3.weight(.semibold))
+        Text("いまある文字と、これから追加する文字が、すべて使えます。")
+          .font(.subheadline).foregroundStyle(.secondary)
+        if let offer = allOffer {
+          offerControl(offer)
+        } else {
+          Label("購入済み", systemImage: "checkmark.circle.fill")
+            .foregroundStyle(.green)
+            .font(.headline)
+        }
+      }
+      .padding(.vertical, 6)
+    }
+  }
+
+  /// 「すべての文字」の商品（持っている文字によって、ふつうの値段か、1つ購入済みの方の値段か）。
+  private var allOffer: ProductID? {
+    entitlements.offers.first { $0.isAllOpen }
+  }
+
+  /// 価格つきの買うボタン。読めなかったときは金額を出さず、やり直しを1つだけ出す（D193）。
+  @ViewBuilder
+  private func offerControl(_ id: ProductID) -> some View {
+    if let price = purchases.price(id) {
+      Button {
+        Task { await purchases.buy(id) }
+      } label: {
+        Text(price).frame(minWidth: 96)
+      }
+      .buttonStyle(.borderedProminent)
+      .disabled(purchases.isWorking)
+    } else if purchases.productsFailed {
+      HStack {
+        Label("読み込めませんでした", systemImage: "exclamationmark.triangle.fill")
+          .foregroundStyle(.secondary)
+          .symbolRenderingMode(.multicolor)
+        Spacer()
+        Button("もう一度") { Task { await purchases.refresh() } }
+          .buttonStyle(.bordered)
+      }
+    } else {
+      ProgressView()
+    }
+  }
+
+  // MARK: - 文字ごとの行
+
+  @ViewBuilder
+  private func row(_ script: Script) -> some View {
+    let owned = entitlements.isUnlocked(script)
+    let pack: ProductID? = entitlements.offers.first { $0.script == script }
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(Self.name(script)).font(.headline)
+        if script == .hiragana {
+          Text("ずっと無料").font(.subheadline).foregroundStyle(.secondary)
+        } else if owned {
+          Text("すべて使えます").font(.subheadline).foregroundStyle(.secondary)
+        } else {
+          Text("お試し中（\(Self.trialText(script)) が書けます）")
+            .font(.subheadline).foregroundStyle(.secondary)
+        }
+      }
+      Spacer()
+      if script == .hiragana || owned {
+        Label("購入済み", systemImage: "checkmark.circle.fill")
+          .labelStyle(.titleAndIcon)
+          .foregroundStyle(.green)
+          .font(.subheadline.weight(.semibold))
+          .transition(.scale.combined(with: .opacity))
+      } else if let pack, let price = purchases.price(pack) {
+        Button(price) { Task { await purchases.buy(pack) } }
+          .buttonStyle(.bordered)
+          .disabled(purchases.isWorking)
+      }
+    }
+    .padding(.vertical, 2)
+    .accessibilityElement(children: .combine)
+  }
+
+  /// おためしの字を「ニ・ト・ロ・コ・ハ」の形で。ことばは、そのことばが入るまで出さない（D72・D193）。
+  private static func trialText(_ script: Script) -> String {
+    Trial.characters(for: script).map(String.init).joined(separator: "・")
   }
 
   static func name(_ script: Script) -> String {
     switch script {
     case .hiragana: String(localized: "ひらがな")
     case .katakana: String(localized: "カタカナ")
-    case .abc: String(localized: "ABC・数字")
+    case .abc: String(localized: "アルファベットと数字")
     }
   }
 

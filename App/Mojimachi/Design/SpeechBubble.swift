@@ -38,8 +38,12 @@ nonisolated struct SpeechBubbleShape: Shape {
   /// しっぽが下の向き。左上が原点で、幅 `width`・高さ `height`（しっぽを含む）。
   private func downPath(width w: CGFloat, height h: CGFloat) -> Path {
     let bodyHeight = max(h - tailLength, 1)
-    let r = min(radius, bodyHeight / 2, w / 2)
-    let half = tailWidth / 2
+    var r = min(radius, bodyHeight / 2, w / 2)
+    // 細長い吹き出し（1行の丸薬形）は、辺がほとんど平らでなく、しっぽの根元が角にかかって
+    // 線がねじれる。しっぽの根元の分だけ辺を平らに残し、足りなければ角を少し小さくする（D218）。
+    let wanted = tailWidth + 8
+    if w - 2 * r < wanted { r = max(min(r, (w - wanted) / 2), min(r, 16)) }
+    let half = min(tailWidth / 2, max((w - 2 * r) / 2 - 2, 4))
     // 回したときに、プラスの向きが同じになるようにそろえる。
     let signed = (tail == .down || tail == .left) ? offset : -offset
     let low = r + half + 4
