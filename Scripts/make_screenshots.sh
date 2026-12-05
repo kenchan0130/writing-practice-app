@@ -14,7 +14,7 @@ xcodebuild build -project App/Mojimachi.xcodeproj -scheme Mojimachi -destination
   INFOPLIST_KEY_UIRequiresFullScreen=YES   # 窓のモードだと向きを変えられないので、撮る用のビルドだけ全画面にする
 APPPATH=$DD/Build/Products/Debug-iphonesimulator/Mojimachi.app
 
-COMMON=(-skipOnboarding YES -inMemoryStore YES -localOnlyStore YES -penColor blue -fakePurchases none -today 2026-07-20 -todayRegion JP)
+COMMON=(-skipOnboarding YES -inMemoryStore YES -localOnlyStore YES -penColor blue -fakePurchases none -today 2026-07-20)
 # 名前|待つ秒数|引数…（-uiTesting は動きを撮る画面には付けない）。ONLY="01-word 07-home" で一部だけ撮り直せる。
 # 05-wordcards は向きと大きさで変える（13インチの縦は12枚、横と11インチの縦は8枚までしか切れずに入らない）→ 下の WORDCARDS_*。
 # 03-town は、昼（13時）に、ステッカーを貼った まち。09-town-evening は、おまけの夕方（19時）。
@@ -26,7 +26,7 @@ SCREENS=(
   "04-letter|8|-screen letter -mapChar あ -simulateUntil nazoru"
   "05-wordcards|8|@wordcards"
   "06-records|10|-openParent records -seedGrowth YES -seedSamples YES -uiTesting YES"
-  "07-home|14|-seedRecords 5 -seedGrowth YES -seedStickers 4 -seedStickersPlaced YES"
+  "07-home|14|-seedRecords 4 -seedGrowth YES -seedStickers 4 -seedStickersPlaced YES"
   "08-writing|8|-screen letter -mapChar あ -simulateUntil usuku"
   "09-town-evening|8|-screen town -seedTown YES -townScroll 0.2 -townHour 19 $STICKERS"
 )

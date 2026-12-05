@@ -21,6 +21,8 @@ final class VoicePlayer {
   /// 声の表。読めなければ空（声は出ないが、画面は止めない。D117）。
   let manifest: VoiceManifest
   @ObservationIgnored private var player: AVAudioPlayer?
+  /// いちばん新しく言った（字幕に出した）文。画面を出るとき、自分の声だけを止めるために覚える。
+  @ObservationIgnored private var latestText: String?
   @ObservationIgnored private var captionTask: Task<Void, Never>?
 
   private init() {
@@ -57,6 +59,7 @@ final class VoicePlayer {
   func speak(_ text: String) -> TimeInterval? {
     let store = ProgressStore.shared
     guard !text.isEmpty else { return nil }
+    latestText = text
     let candidate = url(for: text).flatMap { try? AVAudioPlayer(contentsOf: $0) }
     let duration = candidate?.duration
     // 字幕は、声が終わるまで出す（短い声でも 約2秒）。
@@ -90,6 +93,23 @@ final class VoicePlayer {
       let duration = speak(text) ?? 0.8
       try? await Task.sleep(for: .seconds(duration + 0.2))
     }
+  }
+
+  /// 鳴っている声と字幕を止める。字や画面が変わるとき、前の字の声が残らないように呼ぶ（D209）。
+  func stop() {
+    latestText = nil
+    player?.stop()
+    player = nil
+    captionTask?.cancel()
+    captionTask = nil
+    caption = nil
+  }
+
+  /// いま鳴っている（出ている）のが `texts` のどれかのときだけ止める。
+  /// 画面を出るとき、次の画面が もう言い始めた声（まちの「ねむいね」など）を切らないために使う。
+  func stop(ifSpeaking texts: Set<String>) {
+    guard let latestText, texts.contains(latestText) else { return }
+    stop()
   }
 
   private func showCaption(_ text: String, seconds: Double) {

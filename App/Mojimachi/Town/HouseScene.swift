@@ -19,11 +19,15 @@ final class HouseScene: SKScene {
   private var mainCharacter: MainCharacter = .ton
   private var thingNodes: [UUID: SKSpriteNode] = [:]
   private var heroNode: SKSpriteNode?
+  // ステッカー（D213。`HouseScene+Stickers.swift`）。
+  var houseStickers: [TownSticker] = []
+  var stickerMode = false
+  var onStickerPeel: ((UUID) -> Void)?
 
   private static let outline = UIColor(red: 0.29, green: 0.204, blue: 0.157, alpha: 1)  // #4a3428
-  private var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+  var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
   /// 物の大きさの元（縦長でも横長でも、部屋に収まる）。
-  private var unit: CGFloat { min(size.height, size.width * 1.15) }
+  var unit: CGFloat { min(size.height, size.width * 1.15) }
   private var objectSize: CGFloat { unit * 0.2 }
 
   override init(size: CGSize = CGSize(width: 800, height: 900)) {
@@ -75,6 +79,7 @@ final class HouseScene: SKScene {
       placed.append((thing, node, slot))
     }
     addHero(placed)
+    addStickers()
   }
 
   private func shape(_ node: SKShapeNode, fill: UIColor, line: CGFloat = 3, z: CGFloat) -> SKShapeNode {
@@ -205,6 +210,9 @@ final class HouseScene: SKScene {
   /// 物を つつくと、はずんで、名前を言う（§3.4）。
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
     guard let point = touches.first?.location(in: self) else { return }
+    if tapSticker(at: point) { return }
+    // ステッカーを貼る・はがす あいだは、物は つつけない。
+    if stickerMode { return }
     for node in nodes(at: point) {
       guard let sprite = node as? SKSpriteNode, let id = sprite.name.flatMap(UUID.init(uuidString:)),
         let thing = things.first(where: { $0.object.id == id })

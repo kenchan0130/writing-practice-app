@@ -78,6 +78,15 @@ public struct ParkArea: Equatable, Sendable {
   public let maxX: Double
 }
 
+/// まちの中の、キャラクターのいえ（D213）。こうえんの右、陸のまちの左に立つ。
+public struct HouseArea: Equatable, Sendable {
+  /// いえの場所の左はしと右はし。
+  public let minX: Double
+  public let maxX: Double
+  /// いえの真ん中の x。
+  public var centerX: Double { (minX + maxX) / 2 }
+}
+
 /// まちの広さと、物の持ち場を決める計算（D8・D74・D165）。
 public struct TownLayout: Equatable, Sendable {
   /// 1か所に出して動きまわる物の上限（D74）。
@@ -132,8 +141,12 @@ public struct TownLayout: Equatable, Sendable {
   public let parkSlots: [ParkSlot]
   /// こうえん。物がないときは nil（まちは今までどおり）。
   public let park: ParkArea?
-  /// 陸のまちのはじまりの x（こうえんがあれば、その右はし。なければ 0）。
+  /// 陸のまちのはじまりの x（こうえんといえの右はし）。
   public let landMinX: Double
+  /// キャラクターのいえ。こうえんの右（こうえんがなければ まちの左はし）に立つ（D213）。
+  public let house: HouseArea
+  /// ステッカーの位置の数え始め（こうえんの右はし。いえの場所を足しても、貼った位置が ずれない）。
+  public let stickerOriginX: Double
 
   /// 古い順の一覧から、出す物（新しい8つ。並びは古い順のまま）を選ぶ。
   public static func shown<T>(_ items: [T]) -> [T] {
@@ -180,16 +193,19 @@ public struct TownLayout: Equatable, Sendable {
   /// 景色は別に12個まで。景色が多いときは、まちを少し広げる。
   public static func make(
     roles: [TownRole], scenery sceneryCount: Int = 0, swimmers swimmerCount: Int = 0,
-    playthings playCount: Int = 0, screenWidth: Double, objectWidth: Double
+    playthings playCount: Int = 0, screenWidth: Double, objectWidth: Double,
+    houseWidth: Double = 0
   ) -> TownLayout {
     let roles = Array(roles.prefix(maxRoaming))
     let sceneryCount = min(max(sceneryCount, 0), maxScenery)
     let swimmerCount = min(max(swimmerCount, 0), maxSwimmers)
     let landWidth = screenWidth * screens(count: roles.count + sceneryCount / 2)
     let parkWidth = playCount > 0 ? screenWidth * parkScreens : 0
-    let landMinX = parkWidth
+    let houseWidth = max(houseWidth, 0)
+    let house = HouseArea(minX: parkWidth, maxX: parkWidth + houseWidth)
+    let landMinX = parkWidth + houseWidth
     let waterWidth = swimmerCount > 0 ? screenWidth * waterScreens : 0
-    let worldWidth = parkWidth + landWidth + waterWidth
+    let worldWidth = landMinX + landWidth + waterWidth
     let park: ParkArea? = playCount > 0 ? ParkArea(minX: 0, maxX: parkWidth) : nil
     let parkSlots = parkSlots(area: park, objectWidth: objectWidth)
     let places = sceneryPlaces(count: sceneryCount, worldWidth: landWidth, originX: landMinX)
@@ -202,7 +218,8 @@ public struct TownLayout: Equatable, Sendable {
     guard !roles.isEmpty else {
       return TownLayout(
         worldWidth: worldWidth, slots: [], scenery: places, swimSlots: swim, water: water,
-        landWidth: landWidth, parkSlots: parkSlots, park: park, landMinX: landMinX)
+        landWidth: landWidth, parkSlots: parkSlots, park: park, landMinX: landMinX, house: house,
+        stickerOriginX: parkWidth)
     }
     let slotWidth = landWidth / Double(roles.count)
     var counters: [TownRole: Int] = [:]
@@ -237,7 +254,8 @@ public struct TownLayout: Equatable, Sendable {
     }
     return TownLayout(
       worldWidth: worldWidth, slots: slots, scenery: places, swimSlots: swim, water: water,
-      landWidth: landWidth, parkSlots: parkSlots, park: park, landMinX: landMinX)
+      landWidth: landWidth, parkSlots: parkSlots, park: park, landMinX: landMinX, house: house,
+      stickerOriginX: parkWidth)
   }
 
   /// こうえんの置き場所は、右（まちに近い方）から左へ8つ。手前の列と奥の列を交互にする。

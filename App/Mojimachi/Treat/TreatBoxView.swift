@@ -28,82 +28,8 @@ struct TreatBoxArt: View {
   }
 }
 
-/// ホームの おたのしみ ボックス（§3.3・§3.5）。きょうの もくひょうに届いた日に、1回だけ あけられる。
-/// 課金では あけられない。子どもの画面なので、数字・価格・エラーは出さない（D3・D117）。
-struct TreatBoxButton: View {
-  var state: TreatBoxState
-  /// あけられるときに押した。
-  var onOpen: () -> Void
-
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var nudge = false
-
-  var body: some View {
-    Button {
-      SoundPlayer.shared.play(state == .ready ? .tap : .locked)
-      switch state {
-      case .ready:
-        onOpen()
-      case .notYet:
-        // 行き止まりにしない: あけ方を声で教える（D46）。
-        VoicePlayer.shared.speak(.treatBoxNotYet)
-        shake()
-      case .opened:
-        VoicePlayer.shared.speak(.stickerHint)
-        shake()
-      }
-    } label: {
-      TimelineView(.animation(paused: reduceMotion || state != .ready)) { timeline in
-        let t = timeline.date.timeIntervalSinceReferenceDate
-        // あけられるとき: ぴょんぴょん はねて、きらきらが出る。
-        let hop = state == .ready && !reduceMotion ? abs(sin(t * 3.2)) * 10 : 0
-        ZStack {
-          if state == .ready {
-            ForEach(0..<3, id: \.self) { index in
-              let phase = reduceMotion ? 0.5 : (sin(t * 2.4 + Double(index) * 2.1) + 1) / 2
-              Image(systemName: "sparkle")
-                .font(.system(size: 22 + CGFloat(index) * 4, weight: .bold))
-                .foregroundStyle(Theme.yellow)
-                .opacity(0.35 + 0.65 * phase)
-                .scaleEffect(0.7 + 0.5 * phase)
-                .offset(x: [-52, 50, 40][index], y: [-30, -38, 30][index])
-            }
-          }
-          TreatBoxArt(size: 92, open: state == .opened ? 1 : 0)
-            .saturation(state == .notYet ? 0.25 : 1)
-            .opacity(state == .ready ? 1 : 0.62)
-            .offset(x: state == .opened ? -22 : 0, y: -hop)
-        }
-      }
-      .rotationEffect(.degrees(nudge ? 7 : 0))
-      .frame(width: 136, height: 108)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("おたのしみ ボックス")
-    .accessibilityValue(valueText)
-    .accessibilityIdentifier("treatBox-\(state.rawValue)")
-  }
-
-  private var valueText: LocalizedStringKey {
-    switch state {
-    case .notYet: "まだ あけられない"
-    case .ready: "あけられる"
-    case .opened: "きょうは もう あけた"
-    }
-  }
-
-  private func shake() {
-    guard !reduceMotion else { return }
-    withAnimation(.easeInOut(duration: 0.08).repeatCount(5, autoreverses: true)) { nudge = true }
-    Task {
-      try? await Task.sleep(for: .seconds(0.45))
-      withAnimation(.easeOut(duration: 0.08)) { nudge = false }
-    }
-  }
-}
-
-/// おたのしみ ボックスを あける画面（§3.3）。箱を押すと、ゆれて ふたが とび、ステッカーが出てくる。
+/// おたのしみ ボックスを あける画面（§3.3・D212）。箱が待っているとき、ホームの真ん中に出る。
+/// 箱を押すと、ゆれて ふたが とび、ステッカーが出てくる。あけたあとは、どこを押しても閉じる。
 /// 短く（約2秒）、やさしく。「動きを減らす」なら、ゆらさず ふわっと出す。
 struct TreatBoxOpeningView: View {
   /// 出たステッカーを まちに貼りに行く。
@@ -124,11 +50,12 @@ struct TreatBoxOpeningView: View {
 
   var body: some View {
     ZStack {
-      Color(red: 0.16, green: 0.11, blue: 0.2).opacity(0.86)
+      Color(red: 0.16, green: 0.11, blue: 0.2).opacity(0.94)
         .ignoresSafeArea()
         .contentShape(.rect)
-        // あける前なら、後ろを押して やめられる（害がない）。
-        .onTapGesture { if stage == .closed { onClose() } }
+        // あける前なら、後ろを押して やめられる（また ホームに戻ったときに出る。D212）。
+        // あけたあとは、どこを押しても閉じる（ボタンが出てから）。
+        .onTapGesture { if stage == .closed || (stage == .opened && showsButtons) { onClose() } }
         .accessibilityHidden(true)
       VStack(spacing: 20) {
         Text("おたのしみ ボックス")
@@ -188,11 +115,16 @@ struct TreatBoxOpeningView: View {
       Button {
         open()
       } label: {
-        TreatBoxArt(
-          size: 300, open: reduceMotion ? 0 : lift, wobble: wobble,
-          showsLid: !(reduceMotion && stage == .opened)
-        )
-        .offset(y: 70)
+        TimelineView(.animation(paused: reduceMotion || stage != .closed)) { timeline in
+          // あける前は、やさしく はねて「押してね」と知らせる。
+          let t = timeline.date.timeIntervalSinceReferenceDate
+          let hop = stage == .closed && !reduceMotion ? abs(sin(t * 2.6)) * 18 : 0
+          TreatBoxArt(
+            size: 300, open: reduceMotion ? 0 : lift, wobble: wobble,
+            showsLid: !(reduceMotion && stage == .opened)
+          )
+          .offset(y: 70 - hop)
+        }
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
@@ -235,7 +167,7 @@ struct TreatBoxOpeningView: View {
     }
   }
 
-  /// あける。ここで初めて、ステッカーの行を足す（1日に1回だけ。`StickerBook.boxState`）。
+  /// あける。ここで初めて、ステッカーの行を足す（字を5字書くごとに1つ、1日に3つまで。`StickerBook.boxState`）。
   private func open() {
     guard stage == .closed else { return }
     guard let got = store.openTreatBox() else {

@@ -106,6 +106,39 @@ enum CanvasDrawing {
     }
   }
 
+  /// 「みる」の書き順のアニメーション（D211）。`elapsed` は始めてからの秒数。
+  /// ① と、どのステップでも押せる「みる」ボタンで共通。
+  static func watch(
+    _ strokes: [CharacterData.Stroke], elapsed: Double, in context: inout GraphicsContext,
+    scale: Double
+  ) {
+    context.fill(outline(strokes, scale: scale), with: .color(.gray.opacity(0.18)))
+    let per = watchDuration + watchGap
+    for (i, stroke) in strokes.enumerated() {
+      let progress = min(max((elapsed - Double(i) * per) / watchDuration, 0), 1)
+      guard progress > 0 else { break }
+      let points = stroke.centerlinePoints()
+      let shown = points.prefix(max(2, Int(Double(points.count) * progress)))
+      var path = Path()
+      path.addLines(shown.map { CGPoint(x: $0.x * scale, y: $0.y * scale) })
+      context.stroke(
+        path, with: .color(Color(red: 0.9, green: 0.35, blue: 0.2)),
+        style: StrokeStyle(lineWidth: 18, lineCap: .round, lineJoin: .round))
+      if progress < 1, let tip = shown.last {
+        context.fill(dot(at: tip, scale: scale, radius: 16), with: .color(.orange))
+      }
+    }
+  }
+
+  /// 1画を描く秒数と、画のあいだの秒数（保護者用の画面の「お手本の速さ」で変わる）。
+  static var watchDuration: Double { 0.9 * ProgressStore.shared.modelSpeed.factor }
+  static let watchGap = 0.3
+
+  /// 「みる」の全体の秒数。
+  static func watchTotal(strokeCount: Int) -> Double {
+    Double(strokeCount) * (watchDuration + watchGap)
+  }
+
   static func dot(at p: JudgeKit.Point, scale: Double, radius: Double) -> Path {
     Path(
       ellipseIn: CGRect(
@@ -127,6 +160,22 @@ enum CanvasDrawing {
       context.stroke(
         arrow, with: .color(pink.opacity(0.75)),
         style: StrokeStyle(lineWidth: 6, lineCap: .round, dash: [2, 8]))
+      // 向きを示す矢じり（D211）。書き始めから少し進んだ所に、進む向きで置く。
+      let tip = points[6]
+      let from = points[3]
+      let angle = atan2((tip.y - from.y), (tip.x - from.x))
+      let size = 22.0
+      var head = Path()
+      for side in [-1.0, 1.0] {
+        head.move(to: CGPoint(x: tip.x * scale, y: tip.y * scale))
+        head.addLine(
+          to: CGPoint(
+            x: tip.x * scale - size * cos(angle + side * 0.5),
+            y: tip.y * scale - size * sin(angle + side * 0.5)))
+      }
+      context.stroke(
+        head, with: .color(pink),
+        style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
     }
     // 丸の大きさは画面の大きさ（ポイント）で決める。
     let center = CGPoint(x: start.x * scale, y: start.y * scale)

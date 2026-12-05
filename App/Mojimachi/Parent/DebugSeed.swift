@@ -10,11 +10,12 @@
       let now = Date()
       let chars = Array("あいうえおかきくけこ")
       for (i, char) in chars.prefix(count).enumerated() {
+        // 書き終えた字（④に合格）。時間は少し前から（あけた箱の「あけた時」より前になるように）。
         store.record(
           CharacterRecord(
-            date: now.addingTimeInterval(Double(i)),
+            date: now.addingTimeInterval(Double(i - count - 5)),
             characterID: "hira.\(String(char.unicodeScalars.first!.value, radix: 16))",
-            stage: .nazoru, passed: true))
+            stage: .jibunde, passed: true))
       }
       store.record(
         CharacterRecord(
@@ -25,7 +26,8 @@
     /// 育ちの確かめ用（`-seedGrowth YES`）。あ行・か行は「はな」、さ行は「つぼみ」、た行は「め」。
     static func growth() {
       let store = ProgressStore.shared
-      let now = Date()
+      // きょうの字にしない（ホームに おたのしみ ボックスが出て、確かめをじゃましないように）。
+      let now = Date().addingTimeInterval(-2 * 86_400)
       func id(_ char: Character) -> String {
         "hira.\(String(char.unicodeScalars.first!.value, radix: 16))"
       }
@@ -47,7 +49,8 @@
     static func zukan() {
       let store = ProgressStore.shared
       guard store.log.words.isEmpty else { return }
-      let now = Date()
+      // きょうの字にしない（ホームに おたのしみ ボックスが出ないように）。
+      let now = Date().addingTimeInterval(-2 * 86_400)
       let counts = [
         "いぬ": 3, "ぞう": 4, "くるま": 2, "きりん": 1, "ねこ": 1, "りんご": 2, "ほし": 1, "うま": 3,
       ]

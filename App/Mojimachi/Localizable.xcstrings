@@ -29,17 +29,6 @@
         }
       }
     },
-    "%@の いえ": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@'s House"
-          }
-        }
-      }
-    },
     "%@の ことば %@": {
       "shouldTranslate": false
     },
@@ -50,17 +39,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@'s Picture Book"
-          }
-        }
-      }
-    },
-    "%@の まち": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@'s Town"
           }
         }
       }
@@ -887,28 +865,6 @@
         }
       }
     },
-    "きょうの もくひょう": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Today's goal"
-          }
-        }
-      }
-    },
-    "きょうは もう あけた": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Already opened today"
-          }
-        }
-      }
-    },
     "くまの ぬいぐるみ": {
       "extractionState": "manual",
       "localizations": {
@@ -1606,17 +1562,6 @@
         }
       }
     },
-    "はなばたけ": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Flower Garden"
-          }
-        }
-      }
-    },
     "ひとつ もどす": {
       "extractionState": "manual",
       "localizations": {
@@ -1716,17 +1661,6 @@
         }
       }
     },
-    "まだ あけられない": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not ready yet"
-          }
-        }
-      }
-    },
     "まだ（たね）": {
       "extractionState": "manual",
       "localizations": {
@@ -1734,6 +1668,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Not yet (seed)"
+          }
+        }
+      }
+    },
+    "たからもの": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treasures"
+          }
+        }
+      }
+    },
+    "やあ！": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi!"
+          }
+        }
+      }
+    },
+    "しゅじんこう": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hero"
+          }
+        }
+      }
+    },
+    "いえに はいる": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go into the house"
           }
         }
       }
@@ -1926,17 +1904,6 @@
         }
       }
     },
-    "わたしの いえ": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My House"
-          }
-        }
-      }
-    },
     "わたしの ずかん": {
       "extractionState": "manual",
       "localizations": {
@@ -1944,17 +1911,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "My Picture Book"
-          }
-        }
-      }
-    },
-    "わたしの まち": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Town"
           }
         }
       }
@@ -2102,17 +2058,6 @@
         }
       }
     },
-    "スタンプカード": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stamp Card"
-          }
-        }
-      }
-    },
     "ステッカー": {
       "extractionState": "manual",
       "localizations": {
@@ -2164,17 +2109,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Privacy policy"
-          }
-        }
-      }
-    },
-    "ペンたて": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pen Stand"
           }
         }
       }
@@ -2274,28 +2208,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Today / This week"
-          }
-        }
-      }
-    },
-    "今日の目標": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daily goal"
-          }
-        }
-      }
-    },
-    "今日の目標 %lld 字": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daily goal: %lld letters"
           }
         }
       }
@@ -3359,6 +3271,61 @@
     },
     "？": {
       "shouldTranslate": false
+    },
+    "きく": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        }
+      }
+    },
+    "みる": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch"
+          }
+        }
+      }
+    },
+    "ペンの いろ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pen color"
+          }
+        }
+      }
+    },
+    "左手": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left hand"
+          }
+        }
+      }
+    },
+    "右手": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right hand"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

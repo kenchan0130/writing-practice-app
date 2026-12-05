@@ -115,8 +115,6 @@ struct ContentView: View {
   }()
   /// クローゼットを、いえから開いたか（「←」の戻り先。D185）。
   @State private var closetFromHouse = false
-  /// ことば画面を、ホームの「きょうの ことば」から開いたか（「←」の戻り先）。
-  @State private var wordFromToday = false
   /// しりとりの流れ（D35・D45・D70）。書く画面へ行って戻っても、同じ回を続けるため、ここで持つ。
   @State private var shiritoriStore = Store(initialState: ShiritoriFeature.State()) {
     ShiritoriFeature()
@@ -137,6 +135,8 @@ struct ContentView: View {
   @State private var showsTreatBox = false
   /// まちを、ステッカーの入れ物を開いて始めるか（おたのしみ ボックスの「まちに はる」から）。
   @State private var townStartsWithStickers = false
+  /// まちを、キャラクターのいえが見える所から始めるか（いえから「←」で戻ったとき。D213）。
+  @State private var townFocusHouse = false
   /// 子どもの切り替えのために保護者用の確認を出しているか。
   @State private var gateForSwitch = false
   private let store = ProgressStore.shared
@@ -144,6 +144,14 @@ struct ContentView: View {
   /// 子どもが書く画面（字・ことば・しりとりの ことば・はじめての流れの後半）にいるか（D197）。
   private var isWritingScreen: Bool {
     screen == .letter || screen == .word || screen == .shiritoriWord || onboarding == .child
+  }
+
+  /// 「←」を左上に重ねる画面（書く画面・ことばの地図）。まち・いえ・クローゼットなどは、これまでの「←」の段のまま。
+  private static func backOverlays(_ screen: Screen) -> Bool {
+    switch screen {
+    case .letter, .word, .shiritoriWord, .places, .themes, .wordCards: true
+    default: false
+    }
   }
 
   var body: some View {
@@ -157,16 +165,41 @@ struct ContentView: View {
         case .child:
           OnboardingChildView { evaluateOnboarding(after: .child) }
         }
+      } else if let screen, Self.backOverlays(screen) {
+        // 「←」だけの段を作らない（D210）。「←」は左上に重ね、画面の一番上の段が同じ高さを使う。
+        content(screen)
+          .overlay(alignment: .topLeading) {
+            BackButton(activity: activity) { goBack() }
+              .padding(.leading, 32)
+              .padding(.top, 12)
+          }
       } else if let screen {
         VStack(spacing: 0) {
-          HStack {
-            BackButton(activity: activity) { goBack() }
-            Spacer()
+          // 文字の地図は、「←」を字の種類のつまみと同じ行に置く（MapView。D215）。
+          if screen != .map {
+            HStack {
+              BackButton(activity: activity) { goBack() }
+              // たからもの（まち・いえ）は、「←」と同じ行に大きなタブを出す（D212・D213）。
+              if let tab = treasureTab(screen) {
+                TreasureTabs(selection: tab) { switchTreasure(to: $0) }
+                  .padding(.leading, 16)
+              } else if let title = TownTitle.text(for: screen) {
+                Text(title)
+                  .font(.learning(36))
+                  .foregroundStyle(Theme.ink)
+                  .lineLimit(1)
+                  .minimumScaleFactor(0.6)
+                  .padding(.leading, 12)
+                  .accessibilityAddTraits(.isHeader)
+                  .accessibilityIdentifier("closetTitle")
+              }
+              Spacer()
+            }
+            .padding(.horizontal, 32)
+            .padding(.top, 12)
+            // 声の字幕は、「←」の横の空いている所に出す（字の行や書く場所に重ならない）。
+            .overlay(alignment: .top) { CaptionBubble(inHeader: true).padding(.top, 12) }
           }
-          .padding(.horizontal, 32)
-          .padding(.top, 12)
-          // 声の字幕は、「←」の横の空いている所に出す（字の行や書く場所に重ならない）。
-          .overlay(alignment: .top) { CaptionBubble(inHeader: true).padding(.top, 12) }
           content(screen)
             .environment(\.captionInHeader, true)
         }
@@ -245,6 +278,7 @@ struct ContentView: View {
           onTown: {
             showsTreatBox = false
             townStartsWithStickers = true
+            townFocusHouse = false
             screen = .town
           },
           onClose: { showsTreatBox = false }
@@ -326,6 +360,7 @@ struct ContentView: View {
     case .map:
       MapView(
         selection: $mapSelection,
+        backButton: AnyView(BackButton(activity: activity) { goBack() }),
         onSelect: { char in
           cardChar = char
           self.screen = .card
@@ -335,7 +370,6 @@ struct ContentView: View {
           wordStart = text
           wordFromCard = false
           wordFromCards = false
-          wordFromToday = false
           wordFromZukan = false
           wordFromLetterWords = false
           wordFromMap = true
@@ -356,7 +390,6 @@ struct ContentView: View {
             wordStart = text
             wordFromCard = true
             wordFromCards = false
-            wordFromToday = false
             wordFromZukan = false
             wordFromLetterWords = false
             wordFromMap = false
@@ -380,17 +413,15 @@ struct ContentView: View {
         wordFromMap = false
         wordFromCard = false
         wordFromCards = false
-        wordFromToday = false
         wordFromZukan = false
         wordFromLetterWords = false
         closetFromHouse = false
         // 服はクローゼット、いえの物は いえの なか、ほかは まち（D53・D185）。
-        self.screen =
-          switch kind {
-          case .clothes: .closet
-          case .furniture: .house
-          default: .town
-          }
+        switch kind {
+        case .clothes: self.screen = .closet
+        case .furniture: self.screen = .house
+        default: openTown()
+        }
       }
     case .shiritori:
       ShiritoriView(
@@ -468,30 +499,51 @@ struct ContentView: View {
         WordCardsView(
           theme: selectedTheme, english: $themeEnglish,
           onSelect: { text in
-          wordStart = text
-          wordFromCard = false
-          wordFromCards = true
-          wordFromToday = false
-          wordFromZukan = false
-          wordFromLetterWords = false
-          wordFromMap = false
-          self.screen = .word
+            wordStart = text
+            wordFromCard = false
+            wordFromCards = true
+            wordFromZukan = false
+            wordFromLetterWords = false
+            wordFromMap = false
+            self.screen = .word
           },
           onLocked: { lockedScript = $0 })
       }
     case .town:
       TownView(
-        startsWithStickers: townStartsWithStickers,
-        onHouse: {
-          townStartsWithStickers = false
-          self.screen = .house
-        })
+        startsWithStickers: townStartsWithStickers, focusHouse: townFocusHouse,
+        onHouse: { switchTreasure(to: .house) })
     case .house:
       HouseView {
         closetFromHouse = true
         self.screen = .closet
       }
     case .closet: TownView(layer: .closet)
+    }
+  }
+
+  private func treasureTab(_ screen: Screen) -> TreasureTabs.Tab? {
+    switch screen {
+    case .town: .town
+    case .house: .house
+    default: nil
+    }
+  }
+
+  /// まち と いえ を、直接 行き来する。いえから まちへは、いえが見える所へ（D213）。
+  private func switchTreasure(to tab: TreasureTabs.Tab) {
+    withAnimation(.easeInOut(duration: 0.3)) {
+      switch tab {
+      case .town:
+        townStartsWithStickers = false
+        townFocusHouse = true
+        screen = .town
+      case .house:
+        townStartsWithStickers = false
+        // いえに入ったので、まちの光る知らせは やめていく（D213）。
+        if screen == .town { TownScene.countHouseEntered() }
+        screen = .house
+      }
     }
   }
 
@@ -524,10 +576,6 @@ struct ContentView: View {
       wordFromCards = false
       wordStart = nil
       screen = .wordCards
-    case .word where wordFromToday:
-      wordFromToday = false
-      wordStart = nil
-      screen = nil
     case .shiritoriWord:
       // 書き終えていないので、選び直せる。
       wordStart = nil
@@ -543,8 +591,7 @@ struct ContentView: View {
         screen = .places
       }
     case .themes: screen = .places
-    // まち → いえ → クローゼット（§3.1）。「←」で1つずつ戻る。
-    case .house: screen = .town
+    // クローゼットは いえから開くので、「←」で いえへ戻る。まち・いえの「←」は ホームへ（D212）。
     case .closet where closetFromHouse:
       closetFromHouse = false
       screen = .house
@@ -558,20 +605,20 @@ struct ContentView: View {
     }
   }
 
-  /// ホーム: 大きなボタン3つ。顔と歯車は上に置く。
-  /// 高さが足りない端末（11インチの横向きなど）では、絵とボタンを少し小さくして、ぜんぶ画面に入れる。
+  /// ホーム: 大きなボタンは もじ と ことば の2つだけ（学ぶ所）。まちは ごほうびの置き場なので、上の列に置く（D212）。
+  /// 顔・まち・歯車は上の列。高さが足りない端末（11インチの横向きなど）では、絵とボタンを少し小さくする。
   private var home: some View {
     GeometryReader { proxy in
       let compact = proxy.size.height < 900
       ScrollView(.vertical, showsIndicators: false) {
-        homeContent(compact: compact)
+        homeContent(compact: compact, width: proxy.size.width)
           .frame(maxWidth: .infinity, minHeight: proxy.size.height)
       }
       .scrollBounceBehavior(.basedOnSize)
     }
   }
 
-  private func homeContent(compact: Bool) -> some View {
+  private func homeContent(compact: Bool, width: CGFloat) -> some View {
     VStack(spacing: 0) {
       HStack {
         // 使う子（D16）。押すと切り替えのシートを出す。
@@ -584,18 +631,23 @@ struct ContentView: View {
           }
         } label: {
           ProfileFace(face: store.currentProfile?.face ?? ProgressStore.faces[0], size: 64)
-            .frame(minWidth: 104, minHeight: 104)
+            .frame(width: 104, height: 104)
+            .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
+            .softShadow()
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("つかう こを かえる")
         Spacer()
-        // おたのしみ ボックス（§3.3・§3.5）。きょうの もくひょうに届いた日に、1回だけ あけられる。
-        TreatBoxButton(state: treatBoxState) { showsTreatBox = true }
+        // たからもの（まち・いえ）: 集めた物が たまる ごほうびの場所（D212）。もじ・ことばと並べず、上の列に置く。
+        TownEntryButton { openTown() }
         Spacer()
-        // 保護者用の入口（D49）。子どもが押しにくい小さな印を、2秒の長押しで開く（§5.3）。
-        Image(systemName: "gearshape")
-          .font(.title3)
-          .foregroundStyle(.secondary)
-          .padding(8)
+        // 保護者用の入口（D49）。2秒の長押しで開く（§5.3）。ゲートで守られているので、顔と同じ大きさ（D212）。
+        Image(systemName: "gearshape.fill")
+          .font(.system(size: 48))
+          .foregroundStyle(Theme.inkSoft)
+          .frame(width: 104, height: 104)
+          .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
+          .softShadow()
           .contentShape(.rect)
           .onLongPressGesture(minimumDuration: 2) { openParentArea() }
           .accessibilityLabel("保護者用の画面")
@@ -605,35 +657,10 @@ struct ContentView: View {
       .padding(.horizontal, 32)
       .padding(.top, 12)
       Spacer(minLength: 8)
-      HStack(alignment: .top, spacing: 32) {
-        HomeCharacter(
-          reachedGoal: goalReached, todayWord: todayWord, artSize: compact ? 150 : 220
-        ) { word in
-          wordStart = word
-          wordFromCard = false
-          wordFromCards = false
-          wordFromToday = true
-          wordFromMap = false
-          screen = .word
-          Task {
-            await VoicePlayer.shared.speak(sequence: [VoiceLine.todayWord.text, word])
-          }
-        }
-        VStack(spacing: compact ? 12 : 20) {
-          TodayGoalCard(goal: goal, done: todayCount)
-          // 文字の種類ごとの育ちの名前（D151）。
-          ViewThatFits(in: .horizontal) {
-            if compact {
-              HStack(spacing: 8) { growthBadges }
-            }
-            VStack(spacing: 8) { growthBadges }
-          }
-          StampCard(days: store.log.stampWeek(now: Date(), calendar: .current))
-        }
-      }
-      .padding(.horizontal, 32)
+      // 主人公。押すと、手をふる（D212）。
+      HomeCharacter(artSize: compact ? 200 : min(max(width * 0.42, 260), 380))
       Spacer(minLength: 8)
-      HStack(spacing: 40) {
+      HStack(spacing: 32) {
         HomeButton(
           title: "もじ", systemImage: "character.book.closed.fill", color: Theme.accent,
           compact: compact
@@ -652,62 +679,43 @@ struct ContentView: View {
           selectedTheme = nil
           screen = .places
         }
-        HomeButton(
-          title: "まち", systemImage: "house.fill", color: Theme.green, compact: compact
-        ) {
-          townStartsWithStickers = false
-          screen = .town
-        }
       }
       .padding(.horizontal, 32)
-      Spacer(minLength: 8)
+      Spacer(minLength: 24)
+    }
+    // 声の字幕（§3.9）。あける画面には、その画面の字幕がある（2つ出さない）。
+    .overlay(alignment: .top) {
+      if !showsTreatBox { CaptionBubble().padding(.top, 128) }
+    }
+    // アプリを開いたまま日付が変わったら（夜中をまたぐ、時計が変わる、アプリに戻る）、おたのしみ ボックスを
+    // 今日の分に読み直す（D194）。
+    .modifier(DayRefresh(token: $dayToken))
+    // 箱が待っていて、ホームにいるなら、真ん中に出す。あけずに閉じても、ホームに戻るたびに また出す（D212）。
+    .onChange(of: boxWaitsOnHome, initial: true) { _, waits in
+      if waits { showsTreatBox = true }
     }
   }
 
-  @ViewBuilder
-  private var growthBadges: some View {
-    ForEach(KanaScript.allCases, id: \.self) { script in
-      GrowthBadge(summary: ScriptGrowthSummary(script: script, log: store.log), size: 22)
-    }
-    // おたのしみ ボックスの声の字幕（§3.9）。上の列の下に出す。
-    .overlay(alignment: .top) {
-      // あける画面には、その画面の字幕がある（2つ出さない）。
-      if !showsTreatBox { CaptionBubble().padding(.top, 128) }
-    }
-    // アプリを開いたまま日付が変わったら（夜中をまたぐ、時計が変わる、アプリに戻る）、目標・スタンプ・
-    // おたのしみ ボックスを今日の分に読み直す（D194）。
-    .modifier(DayRefresh(token: $dayToken))
-    // 目標に届いたら、主人公が おたのしみ ボックスのことを知らせる（その日に1回だけ）。
-    .onChange(of: treatBoxState, initial: true) { _, state in
-      guard state == .ready, !showsTreatBox else { return }
-      let day = Calendar.current.startOfDay(for: Date())
-      guard Self.treatBoxAnnounced != day else { return }
-      Self.treatBoxAnnounced = day
-      VoicePlayer.shared.speak(.treatBoxReady)
-    }
+  private func openTown() {
+    townStartsWithStickers = false
+    townFocusHouse = false
+    screen = .town
+  }
+
+  /// ホームにいて、あけられる箱が待っているか。
+  private var boxWaitsOnHome: Bool {
+    screen == nil && onboarding == nil && !store.isWaitingForFirstImport
+      && treatBoxState == .ready
   }
 
   /// 日付が変わったときに増やして、ホームを読み直させる（D194）。
   @State private var dayToken = 0
 
-  /// おたのしみ ボックスの、きょうの状態。
+  /// おたのしみ ボックスの、いまの状態（D214）。
   private var treatBoxState: TreatBoxState {
     _ = dayToken  // 日付が変わったら読み直す
     return store.treatBoxState()
   }
-  /// おたのしみ ボックスが あけられると知らせた日。
-  private static var treatBoxAnnounced: Date?
-
-  /// きょうの ことば（D35）。
-  private var todayWord: String? { TodayWord.word() }
-  /// きょうの もくひょう（D17）。いまの子の字の数。
-  private var goal: Int { store.currentProfile?.dailyGoal ?? 5 }
-  /// きょう練習した字の数（同じ字は1つ。§3.8）。
-  private var todayCount: Int {
-    _ = dayToken
-    return store.log.today(now: Date(), calendar: .current).characters
-  }
-  private var goalReached: Bool { todayCount >= goal }
 
   /// はじめての流れを出すか決める。流れの途中では決め直さず、終わったときだけ次を決める。
   private func evaluateOnboarding(after finished: OnboardingStage? = nil) {
@@ -750,7 +758,7 @@ private struct PreparingView: View {
   }
 }
 
-/// ホームの大きなボタン（約104pt 以上。D101）。丸い大きな形とやわらかい影（D152）。
+/// ホームの大きなボタン（約104pt 以上。D101）。丸い大きな形とやわらかい影（D152）。2つだけなので、大きく出す（D212）。
 private struct HomeButton: View {
   var title: LocalizedStringKey
   var systemImage: String
@@ -761,13 +769,12 @@ private struct HomeButton: View {
 
   var body: some View {
     Button(action: action) {
-      VStack(spacing: compact ? 8 : 16) {
-        Image(systemName: systemImage).font(.system(size: compact ? 56 : 72, weight: .bold))
-        Text(title).font(.ui(compact ? 34 : 40, bold: true))
+      VStack(spacing: compact ? 8 : 20) {
+        Image(systemName: systemImage).font(.system(size: compact ? 64 : 96, weight: .bold))
+        Text(title).font(.ui(compact ? 40 : 52, bold: true))
       }
       .foregroundStyle(.white)
-      .frame(maxWidth: 280, minHeight: compact ? 150 : 200)
-      .frame(maxWidth: .infinity)
+      .frame(maxWidth: .infinity, minHeight: compact ? 170 : 280)
       .background(color.gradient, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
     }
@@ -775,121 +782,91 @@ private struct HomeButton: View {
   }
 }
 
-/// ホームのキャラクター。目標に届いたら よろこぶ絵にする（D164）。
-/// ことばを1つ持っていて、押すと そのことばを書く画面へ（きょうの ことば。D35）。
+/// ホームの上の列の「たからもの」（D212）。集めた物が たまる ごほうびの場所（まち・いえ）の入口。丸い形で、たからばこの絵を見せる。
+private struct TownEntryButton: View {
+  var action: () -> Void
+
+  var body: some View {
+    Button {
+      SoundPlayer.shared.play(.tap)
+      action()
+    } label: {
+      VStack(spacing: 0) {
+        Image("part-takaramono")
+          .resizable()
+          .scaledToFit()
+          .frame(width: 84, height: 66)
+        Text("たからもの").font(.ui(18, bold: true)).foregroundStyle(Theme.ink)
+          .lineLimit(1).minimumScaleFactor(0.75)
+      }
+      .frame(width: 136, height: 136)
+      .background(Circle().fill(.white.opacity(0.92)))
+      .overlay(Circle().stroke(Theme.green, lineWidth: 5))
+      .softShadow()
+      .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("たからもの")
+    .accessibilityIdentifier("townButton")
+  }
+}
+
+/// ホームのキャラクター。押すと、手をふる（D212）。夜は、ときどき目をとじる（§3.5）。
 private struct HomeCharacter: View {
-  var reachedGoal: Bool
-  var todayWord: String?
   /// キャラクターの絵の大きさ。
   var artSize: CGFloat = 220
-  var onTodayWord: (String) -> Void
   /// はじめての流れで選んだキャラクター（D39）。
   private var character: MainCharacter { ProgressStore.shared.mainCharacter }
+  @State private var waving = false
+  @State private var hop = false
+  @State private var waveTask: Task<Void, Never>?
 
   var body: some View {
     VStack(spacing: 12) {
-      VStack(spacing: 12) {
-        Text(reachedGoal ? "すごい！\nできたね！" : "たのしく\nかこうね！")
-          .font(.ui(30, bold: true))
-          .foregroundStyle(Theme.ink)
-          .multilineTextAlignment(.center)
-          // 2行とも出す（高さが足りないときに「…」で切れないように）。
-          .fixedSize(horizontal: false, vertical: true)
-          .padding(20)
-          .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
-          .overlay(alignment: .bottom) {
-            Image(systemName: "arrowtriangle.down.fill")
-              .foregroundStyle(.white)
-              .offset(y: 14)
-          }
-          .softShadow()
-        // キャラクターを押しても、きょうの ことばへ（D35）。
-        Button {
-          if let todayWord { onTodayWord(todayWord) }
-        } label: {
-          // 夜は、ときどき目をとじて眠そうにする（§3.5。演出だけで、使えなくはしない）。
-          TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let sleepy =
-              TownClock.phase(now: timeline.date).isSleepy
-              && Int(timeline.date.timeIntervalSinceReferenceDate) % 9 >= 6
-            MainCharacterArt(
-              character: character, size: artSize,
-              pose: sleepy ? .sleep : reachedGoal ? .happy : .normal)
-          }
-          .frame(width: artSize, height: artSize)
+      Text(waving ? "やあ！" : "たのしく\nかこうね！")
+        .font(.ui(32, bold: true))
+        .foregroundStyle(Theme.ink)
+        .multilineTextAlignment(.center)
+        // 2行とも出す（高さが足りないときに「…」で切れないように）。
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
+        .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
+        .overlay(alignment: .bottom) {
+          Image(systemName: "arrowtriangle.down.fill")
+            .foregroundStyle(.white)
+            .offset(y: 14)
         }
-        .buttonStyle(.plain)
-        .disabled(todayWord == nil)
-        .padding(.top, 12)
-      }
-      .accessibilityElement(children: .combine)
-      if let todayWord {
-        TodayWordCard(word: todayWord) { onTodayWord(todayWord) }
-      }
-    }
-    .frame(width: 300)
-  }
-}
-
-/// きょうの もくひょう: 星の数が目標、光った星が書けた字。ことばは短く、数字は使わない（D17）。
-private struct TodayGoalCard: View {
-  var goal: Int
-  var done: Int
-
-  var body: some View {
-    VStack(spacing: 12) {
-      Text("きょうの もくひょう").font(.ui(28, bold: true)).foregroundStyle(Theme.ink)
-      HStack(spacing: 8) {
-        ForEach(0..<goal, id: \.self) { index in
-          Image(systemName: index < done ? "star.fill" : "star")
-            .font(.system(size: goal > 5 ? 36 : 48))
-            .foregroundStyle(index < done ? Theme.yellow : Color.gray.opacity(0.5))
+        .softShadow()
+      Button {
+        SoundPlayer.shared.play(.tap)
+        waving = true
+        withAnimation(.spring(duration: 0.3, bounce: 0.5)) { hop = true }
+        waveTask?.cancel()
+        waveTask = Task {
+          try? await Task.sleep(for: .seconds(1.2))
+          guard !Task.isCancelled else { return }
+          waving = false
+          withAnimation(.easeOut(duration: 0.2)) { hop = false }
         }
-      }
-    }
-    .frame(maxWidth: .infinity)
-    .padding(20)
-    .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
-    .softShadow()
-    .accessibilityElement(children: .combine)
-  }
-}
-
-/// スタンプカード: こんしゅうの7日。練習した日にスタンプ。休んだ日は空のまま（D17）。
-private struct StampCard: View {
-  var days: [StampDay]
-
-  private static let names = ["にち", "げつ", "か", "すい", "もく", "きん", "ど"]
-  private static let englishNames = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
-
-  var body: some View {
-    VStack(spacing: 12) {
-      Text("スタンプカード").font(.ui(28, bold: true)).foregroundStyle(Theme.ink)
-      HStack(spacing: 6) {
-        ForEach(days, id: \.date) { day in
-          VStack(spacing: 6) {
-            Text(
-              (AppLanguage.isEnglish ? Self.englishNames : Self.names)[
-                Calendar.current.component(.weekday, from: day.date) - 1]
-            )
-            .font(.ui(18, bold: true))
-            .foregroundStyle(Theme.inkSoft)
-            Image(systemName: day.stamped ? "heart.circle.fill" : "circle.dashed")
-              .font(.system(size: 40))
-              .foregroundStyle(day.stamped ? Theme.pink : Color.gray.opacity(0.4))
-              .padding(3)
-              .background {
-                if day.isToday { Circle().stroke(Theme.accent, lineWidth: 4) }
-              }
-          }
+      } label: {
+        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+          let sleepy =
+            TownClock.phase(now: timeline.date).isSleepy
+            && Int(timeline.date.timeIntervalSinceReferenceDate) % 9 >= 6
+          MainCharacterArt(
+            character: character, size: artSize,
+            pose: waving ? .wave : sleepy ? .sleep : .normal)
         }
+        .frame(width: artSize, height: artSize)
+        .offset(y: hop ? -16 : 0)
       }
+      .buttonStyle(.plain)
+      .padding(.top, 12)
+      .accessibilityLabel("しゅじんこう")
+      .accessibilityIdentifier("homeCharacter")
     }
-    .frame(maxWidth: .infinity)
-    .padding(20)
-    .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
-    .softShadow()
-    .accessibilityElement(children: .combine)
+    .frame(maxWidth: 480)
   }
 }
 

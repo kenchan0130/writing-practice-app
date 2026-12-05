@@ -37,6 +37,17 @@ final class WordModel {
   /// 続けてまちがえたとき、お手本の画を1回だけ見せる（D191）。
   private(set) var replay: ModelReplay?
   private var replayTask: Task<Void, Never>?
+  /// 「みる」ボタンで書き順を見せ始めた時刻（どのステップでも押せる。D211）。
+  private(set) var watchStart: Date?
+  private var watchTask: Task<Void, Never>?
+  /// 指が着いたとき、書けない場面だった接触（次に着くまで）。
+  private var ignoresTouch = false
+  /// ことばの声（言う・止める）。確かめるために差し替えられる（D209）。
+  var speakWord: (String) -> Void = { VoicePlayer.shared.speak($0) }
+  var stopVoice: () -> Void = { VoicePlayer.shared.stop() }
+  /// 画面を出るとき: この画面が言った声だけを止める（次の画面の声を切らない）。
+  var stopOwnVoice: (Set<String>) -> Void = { VoicePlayer.shared.stop(ifSpeaking: $0) }
+  private var spokenTexts: Set<String> = []
 
   private let store = ProgressStore.shared
   /// いまの字の書いた線（マス 0〜1000。学習記録に残す）。
@@ -89,7 +100,45 @@ final class WordModel {
 
   func nextWord() {
     wordIndex = (wordIndex + 1) % items.count
+    switchedWord()
+  }
+
+  /// ことばが変わった: 前の声を止めて、新しいことばを1回だけ言う（D209）。
+  private func switchedWord() {
+    stopVoice()
     loadWord()
+    announceWord()
+  }
+
+  /// いまのことばを言う。画面に入ったとき、ことばが変わったとき、スピーカーのボタンを押したときだけ（D209）。
+  func announceWord() {
+    spokenTexts.insert(word)
+    speakWord(word)
+  }
+
+  /// 画面を出るとき: 声と、予定していた動きを止める（D209）。
+  func stopAll() {
+    stopOwnVoice(spokenTexts)
+    judgeTask?.cancel()
+    praiseTask?.cancel()
+    replayTask?.cancel()
+    watchTask?.cancel()
+  }
+
+  /// 「みる」（どのステップでも。D211）。いまの字の書き順をもう一度見せる。書いた線と進み具合は変えない。
+  func watch() {
+    guard !wordDone, let count = currentCharacter?.strokes.count else { return }
+    judgeTask?.cancel()
+    highlightsDone = false
+    watchStart = Date()
+    watchTask?.cancel()
+    let total = CanvasDrawing.watchTotal(strokeCount: count) + 0.3
+    watchTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(total))
+      guard !Task.isCancelled else { return }
+      self?.watchStart = nil
+      self?.scheduleJudge()
+    }
   }
 
   /// ことばを選ぶ（3つの型をまたいで選べる）。
@@ -97,8 +146,9 @@ final class WordModel {
     guard let index = items.firstIndex(where: { $0.entry.text == text }) else {
       return
     }
+    guard index != wordIndex else { return }
     wordIndex = index
-    loadWord()
+    switchedWord()
   }
 
   func restartWord() { loadWord() }
@@ -156,6 +206,8 @@ final class WordModel {
   private func loadWord() {
     judgeTask?.cancel()
     praiseTask?.cancel()
+    watchTask?.cancel()
+    watchStart = nil
     charPraise = nil
     let characters = word.compactMap { PackLibrary.character(forWordLetter: $0) }
     flow = WordFlow(characters: characters, mastered: store.mastered, preset: store.preset)
@@ -172,7 +224,9 @@ final class WordModel {
 
   func handle(_ event: StrokeInputEvent, convert: (CGPoint) -> CGPoint) {
     activity.track(event)
-    guard !wordDone, flow?.finished == false else { return }
+    // 「みる」を見せているあいだに着いた接触は、見せ終わっても、次に着くまで書きに入れない。
+    if case .began = event { ignoresTouch = wordDone || watchStart != nil }
+    guard !ignoresTouch, !wordDone, flow?.finished == false, watchStart == nil else { return }
     if case .began = event {
       judgeTask?.cancel()
       highlightsDone = false
@@ -257,6 +311,9 @@ final class WordModel {
         if let stage {
           record(character, stage: stage, passed: !rescued, rescued: rescued, issues: [])
         }
+        // 「みる」の途中で字が終わったら、見せるのを やめる（次の字に重ならない）。
+        watchTask?.cancel()
+        watchStart = nil
         writtenCharacters.append(strokes)
         strokes = []
         lines = []
@@ -264,6 +321,8 @@ final class WordModel {
         hintStroke = nil
       case .nextCharacter:
         missResult = nil
+        watchTask?.cancel()
+        watchStart = nil
       case .wordDone:
         wordDone = true
         praiseTask?.cancel()

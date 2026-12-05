@@ -39,7 +39,7 @@ final class LandscapeUITests: MojimachiUITestCase {
     assertOnScreen(button("もじ"), "ホームの もじ")
     assertIsLandscape()
     assertOnScreen(button("ことば"), "ホームの ことば")
-    assertOnScreen(button("まち"), "ホームの まち")
+    assertOnScreen(button("たからもの"), "ホームの たからもの")
     // ふきだしの文は、省かずにぜんぶ出る（「…」で切れない）。
     let bubble = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'かこうね' OR label CONTAINS 'できたね'"))
       .firstMatch
@@ -51,11 +51,10 @@ final class LandscapeUITests: MojimachiUITestCase {
   @MainActor func testMapFitsInLandscape() {
     tap(button("もじ"), "ホームの もじ")
     assertIsLandscape()
-    // 5行目（あ行の「お」・わ行の「を」）と凡例まで、画面に入る。
+    // 5行目（あ行の「お」・わ行の「を」）まで、画面に入る。
     assertOnScreen(button("あ"), "あ")
     assertOnScreen(button("お"), "お（5行目）")
     assertOnScreen(button("を"), "を（5行目）")
-    assertOnScreen(app.staticTexts["はなばたけ"].firstMatch, "凡例")
   }
 
   @MainActor func testWordWritingFitsInLandscape() {

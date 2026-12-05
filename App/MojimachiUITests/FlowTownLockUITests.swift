@@ -5,8 +5,8 @@ final class FlowTownLockUITests: MojimachiUITestCase {
   // MARK: - 3. まち
 
   @MainActor func testTownAndBack() {
-    tap(button("まち"), "ホームの まち")
-    XCTAssertTrue(app.staticTexts["わたしの まち"].waitForExistence(timeout: 10), "まちの看板が出ない")
+    tap(button("たからもの"), "ホームの たからもの")
+    XCTAssertTrue(app.descendants(matching: .any)["tabTown"].firstMatch.waitForExistence(timeout: 10), "まちの タブが出ない")
     tap(button("もどる"), "まちの ←")
     XCTAssertTrue(button("もじ").waitForExistence(timeout: 10), "ホームへ戻らない")
   }

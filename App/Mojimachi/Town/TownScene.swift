@@ -45,6 +45,18 @@ final class TownScene: SKScene {
   /// 陸のまちの左はし（こうえんがあると、その右）。ステッカーの位置は、ここから数える。
   private(set) var landMinX: CGFloat = 0
   private(set) var landWidth: CGFloat = 0
+  /// ステッカーの位置の数え始め（こうえんの右はし。D213）。
+  private(set) var stickerOriginX: CGFloat = 0
+  /// キャラクターのいえ（D213）。まちの左、こうえんの右に立つ。押すと、いえの なかへ。
+  var houseNode: SKNode?
+  /// いえの真ん中の x。
+  private(set) var houseCenterX: CGFloat = 0
+  /// いえを おして、いえの なかへ入る。
+  var onEnterHouse: (() -> Void)?
+  /// いえに入れるか。入れない所（はじめての設定のまちなど）では、いえの絵を押しても反応せず、光る知らせも出さない。
+  var canEnterHouse = false
+  /// まちを、いえが見える所から始める（いえから戻ったとき）。
+  var focusHouse = false
   let cameraNode = SKCameraNode()
   private var panStartX: CGFloat = 0
   /// 子どもが まちを動かしたか。動かすまでは、まちの左はしから見せる（大きさが決まる前の位置を残さない）。
@@ -124,6 +136,7 @@ final class TownScene: SKScene {
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
     guard layer == .town, let point = touches.first?.location(in: self) else { return }
     if tapSticker(at: point) { return }
+    if tapHouse(at: point) { return }
     _ = tapRoller(at: point)
   }
 
@@ -224,11 +237,15 @@ final class TownScene: SKScene {
     let plan = TownLayout.make(
       roles: townObjects.map { Self.role(of: $0.kind) }, scenery: sceneryObjects.count,
       swimmers: swimObjects.count, playthings: playObjects.count, screenWidth: Double(size.width),
-      objectWidth: Double(objectSize))
+      objectWidth: Double(objectSize), houseWidth: Double(objectSize) * 2.6)
     worldWidth = CGFloat(plan.worldWidth)
     landMinX = CGFloat(plan.landMinX)
+    stickerOriginX = CGFloat(plan.stickerOriginX)
+    houseCenterX = CGFloat(plan.house.centerX)
     landWidth = CGFloat(plan.landWidth)
-    if !hasPanned { cameraNode.position.x = size.width / 2 }
+    if !hasPanned {
+      cameraNode.position.x = focusHouse ? houseCenterX : size.width / 2
+    }
     #if DEBUG
       // 確かめ用: `-townScroll 0.5` で、まちの途中（0〜1）から見る。
       if UserDefaults.standard.object(forKey: "townScroll") != nil {
@@ -261,9 +278,13 @@ final class TownScene: SKScene {
     let standSpans = festiveSpots.filter { $0.spot.style == .stand }.map {
       FestiveLayout.standSpan($0.spot, objectWidth: Double(objectSize))
     }
+    // 草と道は、いえの場所から。背景の木と家は、いえの場所をよける（D213）。
+    let houseSpan = plan.house.minX...plan.house.maxX
     addScenery(
-      to: world, landWidth: CGFloat(plan.landWidth), originX: CGFloat(plan.landMinX),
-      avoiding: landmarkSpans + standSpans)
+      to: world, landWidth: CGFloat(plan.landWidth + (plan.house.maxX - plan.house.minX)),
+      originX: CGFloat(plan.house.minX),
+      avoiding: landmarkSpans + standSpans + [houseSpan])
+    addCharacterHouse(to: world, area: plan.house)
     if !festiveSpots.isEmpty {
       addGarland(to: world, area: festiveArea)
       for (object, spot) in festiveSpots {

@@ -23,6 +23,15 @@ class MojimachiUITestCase: XCTestCase {
 
   @MainActor func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
 
+  /// まちから いえの なかへ。いえの絵は SpriteKit の中で、画面の部品として見つからないので、
+  /// 上の「いえ」のタブで行く（D212・D213）。
+  @MainActor func enterHouseFromTown() {
+    XCTAssertTrue(
+      app.descendants(matching: .any)["townScene"].firstMatch.waitForExistence(timeout: 10),
+      "まちが出ない")
+    tap(app.descendants(matching: .any)["tabHouse"].firstMatch, "いえの タブ")
+  }
+
   @MainActor func openMap() {
     tap(button("もじ"), "ホームの もじ")
     XCTAssertTrue(button("あ").waitForExistence(timeout: 10), "文字の地図が出ない")

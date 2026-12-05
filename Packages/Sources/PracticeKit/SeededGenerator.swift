@@ -1,4 +1,4 @@
-/// 種から同じ並びを出す乱数（SplitMix64）。テストと「きょうの ことば」の毎日の選び方に使う。
+/// 種から同じ並びを出す乱数（SplitMix64）。テストと、しりとり・おたのしみ ボックスの毎日の選び方に使う。
 /// Swift 標準の `hashValue` は起動のたびに変わるので、決まった結果がほしいときはこちらを使う。
 public struct SeededGenerator: RandomNumberGenerator, Sendable, Equatable {
   private var state: UInt64

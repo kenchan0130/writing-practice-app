@@ -1,10 +1,10 @@
 import XCTest
 
-/// しりとりの1ターンと、きょうの ことばを押して確かめる（D35・D45・D70・D182）。
-/// `-simulateWord YES` で、書く画面はお手本どおりに自動で書く。`-today` と `-todayRegion` で日と地域を決める。
+/// しりとりの1ターンを押して確かめる（D35・D45・D70・D182）。
+/// `-simulateWord YES` で、書く画面はお手本どおりに自動で書く。
 final class FlowShiritoriUITests: MojimachiUITestCase {
   override var extraLaunchArguments: [String] {
-    ["-simulateWord", "YES", "-today", "2026-07-20", "-todayRegion", "JP"]
+    ["-simulateWord", "YES"]
   }
 
   @MainActor private func wordHeader() -> XCUIElement {
@@ -46,20 +46,5 @@ final class FlowShiritoriUITests: MojimachiUITestCase {
     // 「←」でまちの地図へ。
     tap(button("もどる"), "しりとりの ←")
     XCTAssertTrue(button("えき").waitForExistence(timeout: 10), "まちの地図へ戻らない")
-  }
-
-  @MainActor func testTodayWordOpensWriting() {
-    let card = app.buttons["todayWordCard"].firstMatch
-    XCTAssertTrue(card.waitForExistence(timeout: 10), "きょうの ことばが出ない")
-    let word = try! XCTUnwrap(card.value as? String)
-    XCTAssertFalse(word.isEmpty)
-    card.tap()
-    XCTAssertTrue(wordHeader().waitForExistence(timeout: 10), "書く画面が出ない")
-    XCTAssertEqual(wordHeader().label, word)
-    // 「←」でホームへ。同じことばのまま。
-    tap(button("もどる"), "書く画面の ←")
-    let again = app.buttons["todayWordCard"].firstMatch
-    XCTAssertTrue(again.waitForExistence(timeout: 10), "ホームへ戻らない")
-    XCTAssertEqual(again.value as? String, word, "開き直すと、ことばが変わった")
   }
 }

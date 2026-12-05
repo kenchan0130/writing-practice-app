@@ -18,7 +18,7 @@ final class FlowLetterUITests: MojimachiUITestCase {
     tap(button("もどる"), "カードの ←")
     XCTAssertTrue(button("そ").waitForExistence(timeout: 10), "地図へ戻らない")
     tap(button("もどる"), "地図の ←")
-    XCTAssertTrue(button("まち").waitForExistence(timeout: 10), "ホームへ戻らない")
+    XCTAssertTrue(button("たからもの").waitForExistence(timeout: 10), "ホームへ戻らない")
     XCTAssertTrue(button("ことば").exists)
   }
 

@@ -9,7 +9,7 @@ struct TownView: View {
   private let store = ProgressStore.shared
   @State private var scene: TownScene
 
-  /// いえ（いえの なか）へ行く。nil なら、いえの入口を出さない（クローゼット）。
+  /// いえ（いえの なか）へ行く。まちの中の いえの絵を おすと呼ぶ（D213）。nil なら、いえに入れない（クローゼット）。
   var onHouse: (() -> Void)?
 
   /// ステッカーを貼る・はがす あいだ（§3.3・D54）。下の列が、ステッカーの入れ物になる。
@@ -20,11 +20,17 @@ struct TownView: View {
   @State private var tilt = TiltSensor()
   @Environment(\.scenePhase) private var scenePhase
 
-  /// - Parameter startsWithStickers: ステッカーの入れ物を開いて始める（おたのしみ ボックスの「まちに はる」から）。
+  /// - Parameters:
+  ///   - startsWithStickers: ステッカーの入れ物を開いて始める（おたのしみ ボックスの「まちに はる」から）。
+  ///   - focusHouse: キャラクターのいえが見える所から始める（いえから「←」で戻ったとき。D213）。
   init(
-    layer: TownScene.Layer = .town, startsWithStickers: Bool = false, onHouse: (() -> Void)? = nil
+    layer: TownScene.Layer = .town, startsWithStickers: Bool = false, focusHouse: Bool = false,
+    onHouse: (() -> Void)? = nil
   ) {
-    _scene = State(initialValue: TownScene(layer: layer))
+    let scene = TownScene(layer: layer)
+    scene.focusHouse = focusHouse
+    scene.canEnterHouse = onHouse != nil
+    _scene = State(initialValue: scene)
     var stickers = startsWithStickers
     #if DEBUG
       // 確かめ用: `-stickerTray YES` で、ステッカーの入れ物を開いておく。
@@ -71,16 +77,6 @@ struct TownView: View {
   /// まちの おもちゃばこに、物が入っているか（入りきらない物があるときだけ、おもちゃばこを出す）。
   private var hasBoxed: Bool { !store.board.boxed(ShelfGroup.town).isEmpty }
 
-  /// まちの看板（「ゆうとの まち」。呼び名がなければ「わたしの まち」。§3.9）。
-  private var title: String {
-    let name = store.currentProfile?.name.trimmingCharacters(in: .whitespaces) ?? ""
-    let isCloset = scene.layer == .closet
-    if name.isEmpty {
-      return isCloset ? String(localized: "わたしの クローゼット") : String(localized: "わたしの まち")
-    }
-    return isCloset ? String(localized: "\(name)の クローゼット") : String(localized: "\(name)の まち")
-  }
-
   /// 空のことばを書いた記録（まちの空が しばらく変わる。D172）。
   private var skyRecords: [SkyRecord] {
     #if DEBUG
@@ -120,8 +116,8 @@ struct TownView: View {
   }
 
   var body: some View {
+    // 絵が、残りの高さいっぱいに広がる（題は出さない。上のタブが題になる。D213）。
     VStack(alignment: .leading, spacing: 16) {
-      Text(title).font(.learning(40)).foregroundStyle(Theme.ink)
       GeometryReader { proxy in
         SpriteView(scene: scene)
           .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.paper))
@@ -138,7 +134,10 @@ struct TownView: View {
             scene.setApples(appleCount)
             startTreats()
           }
-          .onDisappear { tilt.stop() }
+          .onDisappear {
+            tilt.stop()
+            scene.onEnterHouse = nil
+          }
           .onChange(of: scenePhase) { _, phase in
             if phase == .active { startTilt() } else { tilt.stop() }
           }
@@ -156,6 +155,8 @@ struct TownView: View {
           .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
             if let last = townStickers.last { store.removeSticker(last.id) }
           }
+          // いえの絵は VoiceOver で選べないので、入る操作を別に用意する（D213）。
+          .accessibilityAction(named: Text("いえに はいる")) { onHouse?() }
           .onChange(of: store.placed) { _, placed in scene.show(placed, board: store.board) }
           .onChange(of: store.moves) { scene.show(store.placed, board: store.board) }
           .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
@@ -165,31 +166,13 @@ struct TownView: View {
           }
           .onChange(of: store.log.characters) { scene.setApples(appleCount) }
       }
-      // キャラクターのいえの入口と おもちゃばこ（§3.1・D185）。まちの物に重ならないよう、まちの下の列に置く。
+      // ステッカーの入れ物と おもちゃばこ（§3.3・D185）。まちの物に重ならないよう、まちの下の列に置く。
       if scene.layer == .town, stickerMode {
         StickerTray(
           stickers: looseStickers, hasPlaced: !townStickers.isEmpty, drag: $drag,
           onTap: stick, onDrop: drop, onClose: { stickerMode = false })
-      } else if scene.layer == .town, let onHouse {
+      } else if scene.layer == .town, !store.stickers.isEmpty || hasBoxed {
         HStack(spacing: 16) {
-          Button {
-            SoundPlayer.shared.play(.tap)
-            onHouse()
-          } label: {
-            VStack(spacing: 2) {
-              Image("place-ie")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 84, height: 72)
-              Text("いえ").font(.ui(22, bold: true)).foregroundStyle(Theme.ink)
-            }
-            .frame(width: 116, height: 116)
-            .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
-            .softShadow()
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("いえ")
-          .accessibilityIdentifier("houseButton")
           // ステッカーを1枚でも持っていれば出す（何もないのに開く行き止まりを作らない）。
           if !store.stickers.isEmpty {
             StickerButton { stickerMode = true }
@@ -204,7 +187,9 @@ struct TownView: View {
     }
     .coordinateSpace(.named(StickerTray.space))
     .overlay { StickerGhost(drag: drag) }
-    .padding(32)
+    .padding(.horizontal, 32)
+    .padding(.top, 8)
+    .padding(.bottom, 24)
   }
 
   /// ステッカーと傾きの準備（まちだけ）。
@@ -217,6 +202,7 @@ struct TownView: View {
     let store = store
     let tilt = tilt
     scene.onStickerPeel = { id in store.removeSticker(id) }
+    scene.onEnterHouse = onHouse
     scene.tiltProvider = { [weak scene] in
       let orientation =
         scene?.view?.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait

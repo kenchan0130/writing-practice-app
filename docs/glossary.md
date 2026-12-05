@@ -9,7 +9,7 @@
 | えほんの こえ | storyteller voice | 案内役の声（D57） |
 | わたしのまち | My Town | |
 | ずかん | Picture Book | |
-| きょうの ことば | Word of the Day | |
+| たからもの | Treasures | ホームの丸いボタン。まち・いえの入口（D212）。「きょうの ことば」「きょうの もくひょう」「スタンプカード」は なくした（D214） |
 | おためし | Trial | 有料の文字のおためし（D90） |
 | すべての文字 | All Letters | 課金アイテム（D98） |
 | とめ / はね / はらい | stop / hook / sweep | 画の終わり方 |

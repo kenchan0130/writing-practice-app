@@ -20,15 +20,14 @@ final class FlowTreatUITests: MojimachiUITestCase {
     XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 10), .completed, message)
   }
 
-  /// 目標に届くと、おたのしみ ボックスを あけられる。ステッカーが出て、まちに貼れる。あけられるのは 1日に1回だけ。
+  /// 字を 5字書くと、ホームの真ん中に おたのしみ ボックスが出る。あけると ステッカーが出て、まちに貼れる（D212・D214）。
   @MainActor func testOpenBoxAndStickInTown() {
-    // 目標に届く前は、あけられない（押しても、あける画面は出ない）。
-    tap(element("treatBox-notYet"), "ホームの おたのしみ ボックス")
-    XCTAssertFalse(element("treatBoxOpening").waitForExistence(timeout: 1), "届く前に あける画面が出た")
-    // きょうの字を 5つ書いたことにする（目標は 5字）。
+    // 字が足りないあいだは、箱は出ない。
+    XCTAssertTrue(button("もじ").waitForExistence(timeout: 10), "ホームが出ない")
+    XCTAssertFalse(element("treatBoxOpening").waitForExistence(timeout: 1), "字が足りないのに箱が出た")
+    // きょうの字を 5つ書いたことにする。
     relaunch(["-seedRecords", "5"])
-    tap(element("treatBox-ready"), "あけられる おたのしみ ボックス")
-    XCTAssertTrue(element("treatBoxOpening").waitForExistence(timeout: 10), "あける画面が出ない")
+    XCTAssertTrue(element("treatBoxOpening").waitForExistence(timeout: 10), "箱が出ない")
     tap(element("treatBoxOpen"), "箱")
     XCTAssertTrue(element("treatSticker").waitForExistence(timeout: 10), "ステッカーが出ない")
     tap(element("treatBoxToTown"), "まちに はる")
@@ -42,24 +41,46 @@ final class FlowTreatUITests: MojimachiUITestCase {
     tap(element("stickerTrayClose"), "入れ物の できた")
     XCTAssertTrue(element("stickerButton").waitForExistence(timeout: 10), "ステッカーのボタンが出ない")
     tap(button("もどる"), "まちの ←")
-    // きょうは もう あけた。押しても、あける画面は出ない。
-    tap(element("treatBox-opened"), "あけたあとの おたのしみ ボックス")
-    XCTAssertFalse(element("treatBoxOpening").waitForExistence(timeout: 1), "2回目が あけられた")
+    // 5字では 1つだけ。もう箱は出ない（次は 10字）。
+    XCTAssertTrue(button("たからもの").waitForExistence(timeout: 10), "ホームへ戻らない")
+    XCTAssertFalse(element("treatBoxOpening").waitForExistence(timeout: 1), "2つ目の箱が出た")
     // 貼ったステッカーは、まちに残っている。
-    tap(button("まち"), "ホームの まち")
+    tap(button("たからもの"), "ホームの たからもの")
     waitForTownStickers(1, "貼ったステッカーが残っていない")
+  }
+
+  /// あけずに閉じても、箱は たまらず、ホームに戻るたびに また出る。あけたあとは、どこを押しても閉じる（D212）。
+  @MainActor func testBoxReturnsAfterClosingAndDismissesAnywhere() {
+    relaunch(["-seedRecords", "5"])
+    let box = element("treatBoxOpening")
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "箱が出ない")
+    // あける前は、後ろを押すと閉じる。
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+    XCTAssertTrue(button("たからもの").waitForExistence(timeout: 10), "閉じない")
+    XCTAssertFalse(box.exists, "閉じていない")
+    // ほかの画面から戻ると、また出る。
+    tap(button("たからもの"), "ホームの たからもの")
+    XCTAssertTrue(element("townScene").waitForExistence(timeout: 10))
+    tap(button("もどる"), "まちの ←")
+    XCTAssertTrue(box.waitForExistence(timeout: 10), "戻ったのに、箱が出ない")
+    tap(element("treatBoxOpen"), "箱")
+    XCTAssertTrue(element("treatBoxToTown").waitForExistence(timeout: 10), "あけたあとのボタンが出ない")
+    // どこを押しても閉じる。
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
+    XCTAssertTrue(button("たからもの").waitForExistence(timeout: 10), "あけたあと、閉じない")
+    XCTAssertFalse(box.exists)
   }
 
   /// 入れ物から引っぱって まちに貼る。入れ物を開いているあいだに押すと、はがれる。
   @MainActor func testDragStickerToTownAndPeel() {
     relaunch(["-seedStickers", "3"])
-    tap(button("まち"), "ホームの まち")
+    tap(button("たからもの"), "ホームの たからもの")
     tap(element("stickerButton"), "まちの ステッカー")
     let scene = element("townScene")
     let item = element("stickerTrayItem-0")
     XCTAssertTrue(item.waitForExistence(timeout: 10), "入れ物にステッカーがない")
     XCTAssertTrue(element("stickerTrayItem-2").exists, "3枚 並んでいない")
-    let spot = scene.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+    let spot = scene.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.08))
     item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       .press(forDuration: 0.3, thenDragTo: spot)
     waitForTownStickers(1, "引っぱって貼れない")
@@ -77,7 +98,7 @@ final class FlowTreatUITests: MojimachiUITestCase {
     tap(item, "入れ物のステッカー")
     waitForTownStickers(1, "押して貼れない")
     tap(element("stickerTrayClose"), "入れ物の できた")
-    XCTAssertTrue(element("houseButton").waitForExistence(timeout: 10), "下の列が もどらない")
+    XCTAssertTrue(element("stickerButton").waitForExistence(timeout: 10), "下の列が もどらない")
   }
 
   /// ずかんの表紙に貼る。入れ物を開いているあいだに押すと、はがれる。
@@ -100,15 +121,42 @@ final class FlowTreatUITests: MojimachiUITestCase {
   /// 夜のまち（星・月・あかりのついた窓・眠そうな主人公）が、止まらずに開く（§3.4）。転がる物を押しても止まらない。
   @MainActor func testNightTownOpens() {
     relaunch(["-townHour", "21", "-seedTown", "YES"])
-    tap(button("まち"), "ホームの まち")
+    tap(button("たからもの"), "ホームの たからもの")
     let scene = element("townScene")
     XCTAssertTrue(scene.waitForExistence(timeout: 10), "夜のまちが出ない")
     // 景色のあたりを 何か所か押す（転がる物があれば転がる。D133）。
     for dx in [0.2, 0.4, 0.6, 0.8] {
       scene.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.62)).tap()
     }
-    XCTAssertTrue(element("houseButton").exists, "まちが止まった")
+    XCTAssertTrue(element("tabTown").exists, "まちが止まった")
     tap(button("もどる"), "まちの ←")
     XCTAssertTrue(button("もじ").waitForExistence(timeout: 10), "ホームへ戻らない")
+  }
+
+  /// いえの なかにも、ステッカーを貼れる。はがすのも同じ（D213）。
+  @MainActor func testStickerInHouse() {
+    relaunch(["-seedStickers", "2"])
+    tap(button("たからもの"), "ホームの たからもの")
+    tap(element("tabHouse"), "いえの タブ")
+    let house = element("houseScene")
+    XCTAssertTrue(house.waitForExistence(timeout: 10), "いえが出ない")
+    tap(element("stickerButton"), "いえの ステッカー")
+    let item = element("stickerTrayItem-0")
+    XCTAssertTrue(item.waitForExistence(timeout: 10), "入れ物にステッカーがない")
+    let spot = house.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+    item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      .press(forDuration: 0.3, thenDragTo: spot)
+    let one = NSPredicate(format: "value == %@", "1")
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: one, object: house)], timeout: 10),
+      .completed, "いえに貼れない")
+    // まちへ行って戻っても、残っている。
+    tap(element("tabTown"), "まちの タブ")
+    XCTAssertTrue(element("townScene").waitForExistence(timeout: 10))
+    waitForTownStickers(0, "いえの ステッカーが まちに出た")
+    tap(element("tabHouse"), "いえの タブ")
+    XCTAssertEqual(
+      XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: one, object: house)], timeout: 10),
+      .completed, "いえの ステッカーが残っていない")
   }
 }
