@@ -2,102 +2,77 @@ import ContentModel
 import RecordKit
 import SwiftUI
 
-/// 書く場所の横のパネル（D154）。字の前後の矢印「＜ あ ＞」、その行の字の小さな表、キャラクターとひとこと。
-/// 横向きでは縦に並べて書く手と反対の側に、縦向きでは書く場所の上に横に並べる。
+/// 書く画面の置き場所の決まり（D218）:
+/// - 画面の端 = 出る・移る（「←」と、このパネルの行の表）。字の移り変わりは、この表だけ。
+/// - 紙の縁にくっつけた帯 = 紙に効く（もどす・けす・ペン）。
+/// - 紙の下のまん中 = 進む（できた！／つぎの もじ。色がつくのは、この1つだけ）。
+///
+/// 書く場所の横のパネル。その行の字の小さな表と、キャラクターとひとこと・きく・みる。
+/// 横向きでは縦に並べて書く手と反対の側に、縦向きでは「←」の右に1段で出す。
 struct WritingPanel: View {
   var model: WritingModel
   var vertical: Bool
+  /// 横向きのパネルの幅（画面の幅の割合で決める。D218）。
+  var width: CGFloat = 340
   /// 鍵のかかった字を押したとき（やさしく知らせる。D3・D150）。
   var onLockedTap: () -> Void
 
-  /// 表の字の押せる大きさ（1.5cm 角以上。D125）。
-  private static let cell: CGFloat = 80
+  /// 縦向きの表の字の押せる大きさ（1.5cm 角以上。D125）。
+  private static let rowCell: CGFloat = 80
+
+  /// 横向きの表の字の大きさ。パネルの幅の 3 つ分で、大きいほど押しやすい。
+  private var verticalCell: CGFloat {
+    let count = model.currentRow?.characters.count ?? 5
+    let fitted = (width - 16) / 3
+    return min(count > 6 ? 88 : 104, max(Self.rowCell, fitted))
+  }
 
   var body: some View {
-    Group {
-      if vertical {
+    if vertical {
+      GeometryReader { proxy in
         ScrollView(.vertical, showsIndicators: false) {
           VStack(spacing: 16) {
-            arrows
-            rowTable(columns: 3)
-            LetterActions(model: model, withPen: true)
-            WritingHelper(model: model, vertical: true)
+            rowTable(columns: 3, cell: verticalCell)
+            Spacer(minLength: 16)
+            WritingHelper(model: model, vertical: true, width: width)
           }
-          .padding(.vertical, 4)
+          .padding(.bottom, 16)
+          .frame(maxWidth: .infinity, minHeight: proxy.size.height)
         }
-        .frame(width: 372)
-        // 左上の「←」（ContentView が重ねる）の下から始める（D210）。
-        .padding(.top, 116)
-      } else {
-        // 縦向き: 1段に並べて、書く場所を広く残す。字が多い行は横に送る。
-        HStack(spacing: 16) {
-          arrows
-          ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-              rowTable(columns: 9)
-            }
-            .clipped()
-            .onAppear { if let char = model.currentChar { proxy.scrollTo(char, anchor: .leading) } }
-            .onChange(of: model.currentChar) { _, char in
-              if let char { withAnimation { proxy.scrollTo(char, anchor: .leading) } }
-            }
-          }
+        .scrollBounceBehavior(.basedOnSize)
+      }
+      .frame(width: width)
+      // 左上の「←」（ContentView が重ねる）の下から始める（D210）。
+      .padding(.top, 116)
+    } else {
+      // 縦向き: 1段に並べて、書く場所を広く残す。字が多い行は横に送る。
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal, showsIndicators: false) {
+          rowTable(columns: 9, cell: Self.rowCell)
+        }
+        .clipped()
+        .onAppear { if let char = model.currentChar { proxy.scrollTo(char, anchor: .leading) } }
+        .onChange(of: model.currentChar) { _, char in
+          if let char { withAnimation(Motion.gentle) { proxy.scrollTo(char, anchor: .leading) } }
         }
       }
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, vertical ? 12 : 0)
-    .background(Color.white.opacity(0.6), in: .rect(cornerRadius: Theme.Radius.card))
-  }
-
-  // MARK: - 矢印
-
-  /// 「＜ あ ＞」。押せる部分は 104pt 角。
-  private var arrows: some View {
-    HStack(spacing: 4) {
-      arrowButton("chevron.left", label: "まえの もじ") { model.previousCharacter() }
-      Text(String(model.currentChar ?? " "))
-        .font(.learning(64))
-        .foregroundStyle(Theme.ink)
-        .frame(minWidth: 72)
-        .accessibilityIdentifier("panelChar")
-      arrowButton("chevron.right", label: "つぎの もじ") { model.nextCharacter() }
-    }
-    .opacity(model.hasNeighbors ? 1 : 0.4)
-    .disabled(!model.hasNeighbors)
-  }
-
-  private func arrowButton(
-    _ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void
-  )
-    -> some View
-  {
-    Button(action: action) {
-      Image(systemName: symbol)
-        .font(.system(size: 34, weight: .bold))
-        .foregroundStyle(.white)
-        .frame(width: 104, height: 104)
-        .background(Theme.accent, in: .rect(cornerRadius: Theme.Radius.cell + 8))
-        .softShadow()
-    }
-    .buttonStyle(.childPress)
-    .accessibilityLabel(label)
   }
 
   // MARK: - 行の表
 
   @ViewBuilder
-  private func rowTable(columns: Int) -> some View {
+  private func rowTable(columns: Int, cell: CGFloat) -> some View {
     if let row = model.currentRow {
       let count = vertical ? columns : min(row.characters.count, columns)
       LazyVGrid(
-        columns: Array(repeating: GridItem(.fixed(Self.cell), spacing: 8), count: count),
+        columns: Array(repeating: GridItem(.fixed(cell), spacing: 8), count: count),
         spacing: 8
       ) {
         ForEach(row.characters, id: \.self) { char in
           RowCell(
             char: char, locked: model.isLocked(char),
-            current: char == model.currentChar, size: Self.cell
+            current: char == model.currentChar, size: cell
           ) {
             if model.isLocked(char) { onLockedTap() } else { model.jump(to: char) }
           }
@@ -106,38 +81,32 @@ struct WritingPanel: View {
       }
     }
   }
-
 }
 
 /// 「きく」（字をもう一度言う）と「みる」（書き順をもう一度見せる）の大きなボタン（D209・D211）。
 /// 声は、ここを押したときだけ（ほかは、字が出たときの1回）。押せる部分は 104pt 角。
+/// 白地に茶色の絵（色を塗るのは「進む」だけ。D218）。キャラクターの横に置く。
 struct LetterActions: View {
   var model: WritingModel
-  /// 横向きのパネルでは、ペンの色のボタンも同じ段に並べる。
-  var withPen = false
 
   var body: some View {
     HStack(spacing: 12) {
-      SquareActionButton(symbol: "speaker.wave.3.fill", title: "きく", color: Theme.blue) {
+      SquareActionButton(symbol: "speaker.wave.3.fill", title: "きく") {
         model.announceLetter()
       }
       .accessibilityIdentifier("speakButton")
-      SquareActionButton(
-        symbol: "eye.fill", title: "みる", color: Theme.green, enabled: model.canWatch
-      ) {
+      SquareActionButton(symbol: "eye.fill", title: "みる", enabled: model.canWatch) {
         model.watch()
       }
       .accessibilityIdentifier("watchButton")
-      if withPen { PenButton() }
     }
   }
 }
 
-/// 絵と短いひらがなの、104pt 角のボタン。
+/// 絵と短いひらがなの、104pt 角のボタン。白地に茶色の絵。
 struct SquareActionButton: View {
   var symbol: String
   var title: LocalizedStringKey
-  var color: Color
   /// false のときは、押せず、うすく見せる。
   var enabled = true
   var action: () -> Void
@@ -150,9 +119,9 @@ struct SquareActionButton: View {
         Image(systemName: symbol).font(.system(size: 36, weight: .bold))
         Text(title).font(.ui(22, bold: true))
       }
-      .foregroundStyle(.white)
+      .foregroundStyle(Theme.ink)
       .frame(width: 104, height: 104)
-      .background(color, in: .rect(cornerRadius: Theme.Radius.button))
+      .background(.white, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
     }
     .buttonStyle(.childPress)
@@ -161,8 +130,8 @@ struct SquareActionButton: View {
   }
 }
 
-/// 書く場所にくっつけて置く道具の帯（D210）。いまの字にだけ効くボタンを、同じ見た目で並べる。
-/// 色は付けない（白地・茶色の字）。目立たせる色は、押してほしいボタン1つだけ。
+/// 書く場所にくっつけて置く道具の帯（D210・D218）。いまの字にだけ効くボタンを、同じ見た目で並べる。
+/// 箱は付けない（ボタンが白地・茶色の字なので、入れ物は いらない）。色は付けない。
 struct ToolStrip<Content: View>: View {
   var vertical: Bool
   @ViewBuilder var content: () -> Content
@@ -171,17 +140,15 @@ struct ToolStrip<Content: View>: View {
     let layout =
       vertical ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
     layout { content() }
-      .padding(6)
-      .background(Color.white.opacity(0.55), in: .rect(cornerRadius: Theme.Radius.button))
   }
 }
 
-/// 道具の帯のボタン。絵が先、短いひらがなを添える。104pt 以上。
-/// `outline` は、もっと広い範囲に効く（ことば全部）ことを、控えめな縁だけで見せる。
+/// 道具の帯のボタン。絵が先、短いひらがなを添える。白地に茶色。104pt 以上。
 struct ToolStripButton: View {
   var title: LocalizedStringKey
   var systemImage: String
-  var outline = false
+  /// 帯の幅（画面の幅の割合。13インチで広くなる。D218）。
+  var width: CGFloat = 104
   var action: () -> Void
 
   var body: some View {
@@ -190,18 +157,57 @@ struct ToolStripButton: View {
     } label: {
       VStack(spacing: 4) {
         Image(systemName: systemImage).font(.system(size: 30, weight: .bold))
-        Text(title).font(.ui(20, bold: true)).lineLimit(2).multilineTextAlignment(.center)
+        Text(title).font(.ui(19, bold: true)).lineLimit(2).multilineTextAlignment(.center)
       }
       .foregroundStyle(Theme.ink)
-      .padding(.horizontal, 6)
-      .frame(minWidth: 104, minHeight: 104)
-      .background(outline ? Color.clear : Color.white.opacity(0.95), in: .rect(cornerRadius: 28))
-      .overlay {
-        RoundedRectangle(cornerRadius: 28)
-          .stroke(Theme.inkSoft.opacity(outline ? 0.7 : 0.25), lineWidth: outline ? 3 : 2)
-      }
+      .padding(.horizontal, 2)
+      .frame(minWidth: width, minHeight: 104)
+      .background(.white, in: .rect(cornerRadius: Theme.Radius.button))
+      .softShadow()
     }
     .buttonStyle(.childPress)
+  }
+}
+
+/// 紙の下のまん中に置く、進むボタン（D218）。色がつくのは、画面でこれ1つだけ。
+/// `bobbing` のあいだは、ふわふわ上下して、押すのを待つ。
+struct GoButton: View {
+  var title: LocalizedStringKey
+  var systemImage: String
+  /// 「できた！」を光らせる（D77）。
+  var highlighted = false
+  var bobbing = false
+  /// せまい画面（iPad mini の縦向き）で、道具やペンと かさならないよう、小さくする。
+  var compact = false
+  var action: () -> Void
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    TimelineView(.animation(paused: !(bobbing && !reduceMotion && !UITesting.isOn))) { timeline in
+      let lift =
+        bobbing && !reduceMotion && !UITesting.isOn
+        ? sin(timeline.date.timeIntervalSinceReferenceDate * 4.5) * 7 - 7 : 0
+      Button(action: action) {
+        HStack(spacing: 12) {
+          Image(systemName: systemImage).font(.system(size: compact ? 30 : 36, weight: .bold))
+          Text(title).font(.ui(compact ? 26 : 30, bold: true)).lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, compact ? 20 : 32)
+        .frame(minWidth: compact ? 170 : 240, minHeight: 104)
+        .background(Theme.green, in: .rect(cornerRadius: Theme.Radius.button))
+        .softShadow()
+      }
+      .buttonStyle(.childPress)
+      .scaleEffect(highlighted ? 1.08 : 1)
+      .animation(
+        highlighted && !reduceMotion
+          ? .easeInOut(duration: 0.6).repeatForever(autoreverses: true) : Motion.gentle,
+        value: highlighted
+      )
+      .offset(y: lift)
+    }
   }
 }
 
@@ -216,65 +222,95 @@ private struct RowCell: View {
   var body: some View {
     Button(action: action) {
       Text(String(char))
-        .font(.learning(42))
+        .font(.learning(size * 0.52))
         .foregroundStyle(locked ? Theme.inkSoft : Theme.ink)
         .frame(width: size, height: size)
-        .background(Color.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.cell))
+        .background(.white.opacity(locked ? 0.55 : 1), in: .rect(cornerRadius: Theme.Radius.cell))
         .overlay {
           if current {
             RoundedRectangle(cornerRadius: Theme.Radius.cell).stroke(Theme.accent, lineWidth: 5)
-          }
-        }
-        .overlay(alignment: .topTrailing) {
-          // 育ちの印（たね・め・つぼみ・はな）は、子どもの画面から外した（D215）。鍵だけ出す。
-          if locked {
-            Image(systemName: "lock.fill").font(.system(size: 16)).foregroundStyle(Theme.inkSoft)
-              .padding(6)
           }
         }
         .contentShape(.rect)
     }
     .buttonStyle(.childPress)
     .accessibilityLabel(String(char))
+    .accessibilityAddTraits(current ? .isSelected : [])
   }
 }
 
-/// キャラクターとひとこと（D134・D150・D216）。
+/// キャラクターとひとこと・きく・みる（D134・D150・D216・D218）。
+/// 「きく」「みる」は、キャラクターの横に、白地に茶色の絵で置く。
 struct WritingHelper: View {
   var model: WritingModel
   var vertical: Bool
+  /// 縦に並べるときの幅（吹き出しのしっぽの位置に使う）。
+  var width: CGFloat = 340
+
+  @State private var hop: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  private var celebrating: Bool { model.finishedRating != nil && !model.rescued }
 
   var body: some View {
     Group {
       if vertical {
-        VStack(spacing: 8) {
-          mascot
+        VStack(spacing: 12) {
           bubble
+          HStack(spacing: 12) {
+            mascot
+            LetterActions(model: model)
+          }
         }
       } else {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
           mascot
           bubble
+          LetterActions(model: model)
         }
       }
     }
-    .accessibilityElement(children: .combine)
+    .onChange(of: celebrating) { _, now in
+      if now { hopTwice() }
+    }
   }
 
   private var mascot: some View {
     MainCharacterArt(
-      character: ProgressStore.shared.mainCharacter, size: vertical ? 96 : 68,
-      pose: model.finishedRating != nil && !model.rescued ? .happy : .normal)
+      character: ProgressStore.shared.mainCharacter, size: vertical ? 92 : 84,
+      pose: celebrating ? .happy : .normal
+    )
+    .offset(y: hop)
+  }
+
+  /// 書けたとき、キャラクターが2回ぴょんと跳ねる。
+  private func hopTwice() {
+    guard !reduceMotion else { return }
+    Task {
+      for height in [-30.0, -18.0] {
+        withAnimation(.easeOut(duration: 0.16)) { hop = height }
+        try? await Task.sleep(for: .seconds(0.16))
+        withAnimation(.easeIn(duration: 0.16)) { hop = 0 }
+        try? await Task.sleep(for: .seconds(0.2))
+      }
+    }
   }
 
   /// ひとこと。声の字幕が出ているあいだは、字幕の文に入れ替わる（字幕を別に出さない。D216）。
   private var bubble: some View {
     let line = VoicePlayer.shared.caption ?? model.guidance
     return SpeechBubble(
-      tail: vertical ? .up : .left, tilt: vertical ? -1.5 : 0, popKey: line,
+      tail: vertical ? .down : .left, tailOffset: vertical ? -(width / 2 - 84) : 0,
+      tilt: vertical ? -1.5 : 0, popKey: line,
       horizontalPadding: 20, verticalPadding: 12
     ) {
       Text(line).font(.ui(vertical ? 22 : 24, bold: true))
+        .lineLimit(2).minimumScaleFactor(0.7)
     }
+    // 吹き出しの言葉の長さで、ほかのボタンが動かないよう、場所を決めて取っておく（D218）。
+    // 横向き（縦に並べる）は高さ、縦向きは残りの幅と高さを固定にして、中で折り返す・縮める。
+    .frame(
+      maxWidth: vertical ? width : .infinity, minHeight: vertical ? 132 : 104,
+      maxHeight: vertical ? 132 : 104, alignment: vertical ? .bottom : .leading)
   }
 }

@@ -44,32 +44,36 @@ struct LetterWordsView: View {
 
   var body: some View {
     let words = words
-    GeometryReader { proxy in
-      let layout = cardLayout(count: words.count, width: proxy.size.width, maxSize: 280)
-      ScrollView {
-        VStack(spacing: 24) {
-          if rule == nil { Heading(text: String(localized: "「\(String(char))」から はじまる ことば")) }
-          if words.isEmpty {
-            emptyState
-          } else {
-            CardGrid(items: words, columns: layout.columns, size: layout.size) { word in
-              PictureCard(
-                asset: WordArt.assetName(for: word.text), title: word.text,
-                color: Theme.yellow.opacity(0.35), size: layout.size, font: .learning(40),
-                locked: word.locked != nil
-              ) {
-                if let script = word.locked { onLocked(script) } else { onWord(word.text) }
+    // 見出しは「←」と同じ段に固定し、カードだけがスクロールする（D220）。
+    VStack(spacing: 0) {
+      Heading(text: String(localized: "「\(String(char))」から はじまる ことば"), besideBack: true)
+        .padding(.top, 12)
+      GeometryReader { proxy in
+        let layout = cardLayout(count: words.count, width: proxy.size.width, maxSize: 280)
+        ScrollView {
+          VStack(spacing: 24) {
+            if words.isEmpty {
+              emptyState
+            } else {
+              CardGrid(items: words, columns: layout.columns, size: layout.size) { word in
+                PictureCard(
+                  asset: WordArt.assetName(for: word.text), title: word.text,
+                  color: PlaceStyle.color(forWord: word.text), size: layout.size,
+                  font: .learning(40), locked: word.locked != nil
+                ) {
+                  if let script = word.locked { onLocked(script) } else { onWord(word.text) }
+                }
+                .accessibilityIdentifier("letterWord-\(word.text)")
               }
             }
           }
+          .frame(maxWidth: .infinity, alignment: .top)
+          .padding(.vertical, 12)
+          .padding(.bottom, 24)
         }
-        .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
-        .padding(.vertical, 12)
-        .padding(.bottom, 24)
       }
     }
-    .belowBackButton()
-    .overlay { CaptionBubble(onScreen: [message]) }
+    .overlay { CaptionBubble(onScreen: [message], top: BackButton.size + 24) }
     .accessibilityIdentifier("letterWords")
     .onAppear {
       switch rule {

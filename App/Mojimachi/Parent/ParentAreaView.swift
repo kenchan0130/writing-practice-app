@@ -1,3 +1,4 @@
+import ComposableArchitecture
 import EntitlementKit
 import JudgeKit
 import RecordKit
@@ -25,81 +26,201 @@ extension View {
   }
 }
 
-/// 保護者用の画面（D116 の8つの項目の枠。試作）。iPad の設定アプリと同じ一覧の作り。
+/// 保護者用の画面の項目（D116・D217）。左の列の行になる。
+enum ParentPage: String, Hashable, CaseIterable {
+  case records, profiles, writing, sound, purchase, data, support
+
+  var title: LocalizedStringKey {
+    switch self {
+    case .records: "学習記録"
+    case .profiles: "子どもたち"
+    case .writing: "書く練習"
+    case .sound: "音と表示"
+    case .purchase: "購入"
+    case .data: "データとプライバシー"
+    case .support: "サポート"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .records: "chart.bar.fill"
+    case .profiles: "person.2.fill"
+    case .writing: "pencil.and.scribble"
+    case .sound: "speaker.wave.2.fill"
+    case .purchase: "bag.fill"
+    case .data: "hand.raised.fill"
+    case .support: "questionmark.circle.fill"
+    }
+  }
+
+  /// 色は 4 色だけ（青・オレンジ・緑・灰色）。
+  var color: Color {
+    switch self {
+    case .records, .purchase: .blue
+    case .profiles, .writing, .sound: Theme.accent
+    case .data: .green
+    case .support: .gray
+    }
+  }
+}
+
+/// 設定アプリのような、色つきの四角の中に白い絵を置いた行の見出し。
+private struct ParentRowLabel: View {
+  var title: LocalizedStringKey
+  var systemImage: String
+  var color: Color
+
+  var body: some View {
+    Label {
+      Text(title)
+    } icon: {
+      Image(systemName: systemImage)
+        .font(.system(size: 16, weight: .semibold))
+        .foregroundStyle(.white)
+        .frame(width: 30, height: 30)
+        .background(color.gradient, in: .rect(cornerRadius: 7))
+    }
+  }
+}
+
+extension View {
+  /// 右の中身は、広がりすぎないよう 約700pt までにして、中央に置く（D217）。
+  func parentDetailWidth() -> some View {
+    frame(maxWidth: 700)
+      .frame(maxWidth: .infinity)
+      .background(Color(.systemGroupedBackground).ignoresSafeArea())
+  }
+}
+
+/// 保護者用の画面（D116・D217）。iPad の設定アプリと同じ、左に項目・右に中身の作り。
+/// 1枚の標準のシートの中に出す。確認（`ParentGateSheet`）を通ると、同じシートの中でこれに入れ替わる。
 struct ParentAreaView: View {
   var onClose: () -> Void
   /// 操作があったとき（確認の有効な時間を延ばす。D49）。
   var onActivity: () -> Void = {}
   @Bindable private var store = ProgressStore.shared
-  @State private var path: [String] = {
+  @State private var selection: ParentPage? = {
     #if DEBUG
-      // 確かめ用: `-openParent records`（profiles・data）で、その項目を開いた状態にする。
-      if let page = UserDefaults.standard.string(forKey: "openParent") { return [page] }
+      // 確かめ用: `-openParent records`（profiles・writing・sound・purchase・data・support）で、その項目を開いた状態にする。
+      if let name = UserDefaults.standard.string(forKey: "openParent"),
+        let page = ParentPage(rawValue: name)
+      {
+        return page
+      }
     #endif
-    return []
+    return .records
   }()
 
   var body: some View {
-    NavigationStack(path: $path) {
-      List {
-        wishSection
-        Section {
-          NavigationLink("学習記録") { LearningRecordView() }
-          NavigationLink("子どもたち") { ProfilesView() }
-          NavigationLink("判定") { judgeSettings }
-          NavigationLink("購入") { PurchaseView() }
-          NavigationLink("音と表示") { SoundDisplayView() }
-          NavigationLink("学習記録の管理") { DataSettingsView() }
-          NavigationLink("安心のための設定") { safetySettings }
-          NavigationLink("サポート") { SupportView() }
-        }
-      }
-      .navigationTitle("保護者用の画面")
-      .navigationDestination(for: String.self) { page in
-        switch page {
-        case "profiles": ProfilesView()
-        case "data": DataSettingsView()
-        case "sound": SoundDisplayView()
-        case "support": SupportView()
-        case "purchase": PurchaseView()
-        default: LearningRecordView()
-        }
-      }
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) { Button("閉じる", action: onClose) }
+    NavigationSplitView {
+      sidebar
+    } detail: {
+      NavigationStack {
+        detail(selection ?? .records)
+          .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+              Button(role: .close, action: onClose)
+            }
+          }
       }
     }
+    .tint(Theme.accent)
     // 触れるたびに、有効な時間を延ばす。ほかの操作を邪魔しない形で見るだけ。
     .simultaneousGesture(
       DragGesture(minimumDistance: 0).onChanged { _ in onActivity() })
   }
 
-  /// 子どもの「おねがい」のお知らせ（D54・D116・D160）。いつ押したか（最新の日）だけ出し、回数は出さない。
-  /// 買ったら自動で消える。「確認した」でも消せる。通知は使わない。
+  // MARK: - 左の列
+
+  private var sidebar: some View {
+    let notices = wishNotices
+    return List(selection: $selection) {
+      Section { childHeader }
+      if !notices.isEmpty { wishSection(notices) }
+      Section("見る") { row(.records) }
+      Section("整える") {
+        row(.profiles)
+        row(.writing)
+        row(.sound)
+      }
+      Section("そのほか") {
+        row(.purchase)
+        row(.data)
+        row(.support)
+      }
+    }
+    .navigationTitle("保護者用の画面")
+    .navigationSplitViewColumnWidth(min: 300, ideal: 340, max: 380)
+  }
+
+  private func row(_ page: ParentPage) -> some View {
+    NavigationLink(value: page) {
+      ParentRowLabel(title: page.title, systemImage: page.systemImage, color: page.color)
+    }
+  }
+
+  /// いまの子の名前、今週書いた字の数。
+  private var childHeader: some View {
+    let name = store.currentProfile.map { store.parentLabel(of: $0) } ?? String(localized: "お子さま")
+    let week = store.log.thisWeek(now: Date(), calendar: .current)
+    return VStack(alignment: .leading, spacing: 2) {
+      Text(name).font(.headline)
+      Text("今週 \(week.characters) 字 書きました").font(.subheadline).foregroundStyle(.secondary)
+    }
+    .padding(.vertical, 4)
+    .selectionDisabled()
+    .accessibilityElement(children: .combine)
+  }
+
   @ViewBuilder
-  private var wishSection: some View {
-    let notices = store.wishNotices(isOwned: { item in
+  private func detail(_ page: ParentPage) -> some View {
+    switch page {
+    case .records: LearningRecordView(onShowPurchase: { selection = .purchase })
+    case .profiles: ProfilesView()
+    case .writing: WritingSettingsView()
+    case .sound: SoundDisplayView()
+    case .purchase: PurchaseView()
+    case .data: DataSettingsView()
+    case .support: SupportView()
+    }
+  }
+
+  // MARK: - おねがい
+
+  private var wishNotices: [WishNotice] {
+    store.wishNotices(isOwned: { item in
       Script(rawValue: item).map(PurchaseStore.shared.entitlements.isUnlocked) ?? false
     })
-    if !notices.isEmpty {
-      Section {
-        ForEach(notices) { notice in
-          HStack {
-            Label(
-              wishText(notice), systemImage: "heart.fill"
-            )
-            .accessibilityIdentifier("wishNotice")
-            Spacer()
-            Button("確認した") { store.dismissWishes(profile: notice.profileID, item: notice.item) }
-              .buttonStyle(.borderless)
+  }
+
+  /// 子どもの「おねがい」のお知らせ（D54・D116・D160）。いつ押したか（最新の日）だけ出し、回数は出さない。
+  /// 行を押すと購入の画面へ。買ったら自動で消える。左へなぞって「確認した」でも消せる（D217）。通知は使わない。
+  private func wishSection(_ notices: [WishNotice]) -> some View {
+    Section {
+      ForEach(notices) { notice in
+        Button {
+          selection = .purchase
+        } label: {
+          Label(wishText(notice), systemImage: "heart.fill")
+            .foregroundStyle(.primary)
+            .symbolRenderingMode(.multicolor)
+        }
+        .accessibilityIdentifier("wishNotice")
+        .swipeActions(edge: .trailing) {
+          Button("確認した") { store.dismissWishes(profile: notice.profileID, item: notice.item) }
+            .tint(.gray)
+        }
+        .contextMenu {
+          Button("確認した", systemImage: "checkmark") {
+            store.dismissWishes(profile: notice.profileID, item: notice.item)
           }
         }
-        NavigationLink("購入を見る") { PurchaseView() }
-      } header: {
-        Text("お子さまからのおねがい")
-      } footer: {
-        Text("お子さまが鍵のかかった文字を見て、おとなにおねがいしました。購入するかどうかは、保護者の方が決めてください。")
       }
+    } header: {
+      Text("お子さまからのおねがい")
+    } footer: {
+      Text("お子さまが鍵のかかった文字を見て、おとなにおねがいしました。購入するかどうかは、保護者の方が決めてください。左へなぞると消せます。")
     }
   }
 
@@ -113,57 +234,29 @@ struct ParentAreaView: View {
     let date = notice.date.formatted(.dateTime.month().day())
     return String(localized: "\(who)が、\(item)をやりたがっています（\(date)）")
   }
+}
 
-  private var judgeSettings: some View {
-    Form {
-      Section {
-        Picker("判定の厳しさ", selection: $store.preset) {
-          ForEach(JudgePreset.allCases, id: \.self) { preset in
-            presetRow(preset.title, preset.detail).tag(preset)
-          }
-        }
-        .pickerStyle(.inline)
-      } footer: {
-        Text("迷ったときは「はじめて」から始めてください。上達したら、この画面でお知らせします。")
-      }
-      Section {
-        Toggle("とめ・はね・はらいのヒントを出す", isOn: $store.showsEndingHints)
-      } footer: {
-        Text("とめ・はね・はらいは、まちがいにはしません（文化庁の考え方）。学校によっては採点することもあるので、気になるときはヒントをオンにしてください。")
-      }
-    }
-    .navigationTitle("判定")
-  }
+/// 保護者用の標準のシートの中身（D217）。確認 → 保護者用の画面を、同じシートの中で入れ替える。
+/// シートの大きさは `.page`（広い）。確認が通ったあとの入れ替えは、ふわっと切り替えるだけ。
+struct ParentSheetView: View {
+  let gateStore: StoreOf<ParentGateFeature>
+  @Binding var showsParentArea: Bool
+  var onClose: () -> Void
 
-  /// 判定の段階の名前と、その説明（D22・D84）。
-  private func presetRow(_ name: String, _ detail: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(name)
-      Text(detail).font(.footnote).foregroundStyle(.secondary)
-    }
-  }
-
-  private var safetySettings: some View {
-    Form {
-      Section {
-        Toggle("iPad のパスコードも求める", isOn: $store.requiresDeviceAuth)
-      } footer: {
-        if DeviceAuth.isAvailable {
-          Text("お子さまの指や顔が iPad に登録されていると、お子さまでも通れます。")
-        } else {
-          Text("この iPad にはパスコードが設定されていないので、かけ算だけで通ります。iPad の設定アプリでパスコードを設定すると使えます。")
-        }
-      }
-      Section {
-        Text(
-          "アプリが落ちたときだけ、落ちた場所・アプリの版・iPadOS の版・iPad の種類を、品質を直すために送ります。名前・記録・子どもが書いた線・端末の ID は送りません。くわしくはプライバシーポリシーをごらんください。"
+  var body: some View {
+    ZStack {
+      if showsParentArea {
+        ParentAreaView(onClose: onClose, onActivity: { gateStore.send(.touched) })
+          .transition(.opacity)
+      } else {
+        ParentGateSheet(
+          store: gateStore,
+          onPassed: { withAnimation(.easeInOut(duration: 0.25)) { showsParentArea = true } },
+          onCancel: onClose
         )
-        .font(.footnote)
-      } header: {
-        Text("不具合の情報")
+        .transition(.opacity)
       }
     }
-    .navigationTitle("安心のための設定")
+    .presentationSizing(.page)
   }
-
 }

@@ -3,57 +3,72 @@ import EntitlementKit
 import RecordKit
 import SwiftUI
 
-/// 保護者向けの学習記録（D25・§3.8）。ほかの子との比較や平均は出さない（D24）。
+/// 保護者向けの学習記録（D25・§3.8・D217）。ほかの子との比較や平均は出さない（D24）。
+/// 上に子の名前、数字の3タイル、地図は1つずつ切り替え、苦手な字・アルバムの順。
 struct LearningRecordView: View {
   private let store = ProgressStore.shared
   private let purchases = PurchaseStore.shared
+  /// 「購入を見る」を押したとき（保護者用の画面が購入の項目へ移す）。
+  var onShowPurchase: () -> Void = {}
   @State private var replaying: ReplayItem?
+  @State private var script: KanaScript = .hiragana
 
   private var log: LearningLog { store.log }
 
   var body: some View {
     List {
-      Section("今日 / 今週") {
-        summaryRow("今日", log.today(now: Date(), calendar: .current))
-        summaryRow("今週", log.thisWeek(now: Date(), calendar: .current))
-      }
-      // 使える文字の地図（ひらがな・カタカナ・ABC と数字）。鍵がかかっている文字は鍵の印で出す。
-      ForEach(KanaScript.allCases, id: \.self) { script in
-        Section {
-          CharacterMapGrid(
-            map: log.map, script: script,
-            isLocked: { !purchases.entitlements.canWrite($0, in: script.entitlementScript) })
-        } header: {
-          Text(String(localized: "文字の地図（\(script.title)）"))
-        } footer: {
-          if script == KanaScript.allCases.last { MapLegend() }
+      header
+      Section {
+        let today = log.today(now: Date(), calendar: .current)
+        let week = log.thisWeek(now: Date(), calendar: .current)
+        HStack(spacing: 12) {
+          StatTile(value: today.characters, title: "今日の字", systemImage: "pencil")
+          StatTile(value: week.characters, title: "今週の字", systemImage: "calendar")
+          StatTile(value: week.days, title: "今週の日", systemImage: "flame.fill")
         }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
       }
-      Section("苦手な字") {
+      mapSection
+      Section {
         let weak = log.weakCharacters
         if weak.isEmpty {
           Text("今はありません").foregroundStyle(.secondary)
         }
         ForEach(weak, id: \.characterID) { item in
-          HStack(spacing: 16) {
-            Text(Self.char(item.characterID)).font(.system(size: 36, weight: .bold))
-            VStack(alignment: .leading) {
-              Text("最近 \(item.misses) 回 書き直し")
-              Text(item.reasons.map(RecordMapping.label).joined(separator: "・"))
-                .foregroundStyle(.secondary)
+          let canReplay = item.latestMiss.hasStrokes || item.latestMiss.strokes != nil
+          Button {
+            replaying = ReplayItem(weak: item)
+          } label: {
+            HStack(spacing: 16) {
+              Text(Self.char(item.characterID)).font(.system(size: 36, weight: .bold))
+              VStack(alignment: .leading) {
+                Text("最近 \(item.misses) 回 書き直し")
+                Text(item.reasons.map(RecordMapping.label).joined(separator: "・"))
+                  .font(.subheadline).foregroundStyle(.secondary)
+              }
+              Spacer()
+              if canReplay {
+                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(.tint)
+              }
             }
-            Spacer()
-            Button("書いた動きを見る") { replaying = ReplayItem(weak: item) }
-              .disabled(!item.latestMiss.hasStrokes && item.latestMiss.strokes == nil)
+            .contentShape(.rect)
           }
+          .foregroundStyle(.primary)
+          .disabled(!canReplay)
+          .accessibilityHint(canReplay ? Text("書いた動きを見ます") : Text(""))
         }
+      } header: {
+        Text("苦手な字")
+      } footer: {
+        if !log.weakCharacters.isEmpty { Text("押すと、書いた動きを見られます。") }
       }
       Section {
         let album = log.album
         if album.isEmpty {
           Text("字を書くと、ここに並びます").foregroundStyle(.secondary)
         }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16)], spacing: 16) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 16)], spacing: 16) {
           ForEach(album, id: \.characterID) { entry in AlbumCard(entry: entry) }
         }
       } header: {
@@ -63,24 +78,59 @@ struct LearningRecordView: View {
       }
     }
     .navigationTitle("学習記録")
+    .parentDetailWidth()
     .sheet(item: $replaying) { replay in
-      let item = replay.weak
-      VStack(spacing: 16) {
-        Text("「\(Self.char(item.characterID))」を書いた動き").font(.title2.bold())
-        // 線のデータは一覧に入れていないので、開いたときに読む。
-        StrokeReplay(strokes: store.strokes(of: item.latestMiss) ?? [])
-          .frame(width: 360, height: 360)
-        Button("閉じる") { replaying = nil }
-      }
-      .padding(32)
-      .pausesParentTimeout()
+      ReplaySheet(item: replay.weak) { replaying = nil }
+        .presentationSizing(.form)
+        .pausesParentTimeout()
     }
   }
 
-  private func summaryRow(_ title: LocalizedStringKey, _ summary: PeriodSummary) -> some View {
-    LabeledContent(title) {
-      Text("\(summary.characters) 字・ことば \(summary.words) 個・\(summary.days) 日")
+  /// どの子の記録か（いまの子）。
+  private var header: some View {
+    let name = store.currentProfile.map { store.parentLabel(of: $0) } ?? String(localized: "お子さま")
+    return Section {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(name).font(.title3.weight(.semibold))
+        Text("いま使っている子の記録です").font(.subheadline).foregroundStyle(.secondary)
+      }
+      .accessibilityElement(children: .combine)
     }
+  }
+
+  // MARK: - 文字の地図
+
+  private var mapSection: some View {
+    let locked = lockedCount
+    return Section {
+      Picker("文字の種類", selection: $script) {
+        ForEach(KanaScript.allCases, id: \.self) { Text($0.title).tag($0) }
+      }
+      .pickerStyle(.segmented)
+      .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+      if locked > 0 {
+        HStack {
+          Label("お試しの字だけ書けます", systemImage: "lock.fill").foregroundStyle(.secondary)
+          Spacer()
+          Button("購入を見る", action: onShowPurchase).buttonStyle(.bordered)
+        }
+      }
+      MapLegend()
+      CharacterMapGrid(
+        map: log.map, script: script,
+        isLocked: { !purchases.entitlements.canWrite($0, in: script.entitlementScript) }
+      )
+      .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12))
+    } header: {
+      Text("文字の地図")
+    }
+  }
+
+  /// この種類で、鍵のかかっている字の数。
+  private var lockedCount: Int {
+    let entitlement = script.entitlementScript
+    guard !purchases.entitlements.isUnlocked(entitlement) else { return 0 }
+    return 1
   }
 
   /// 字の ID（`hira.3042`）を字に戻す。
@@ -89,6 +139,53 @@ struct LearningRecordView: View {
       let scalar = Unicode.Scalar(value)
     else { return id }
     return String(Character(scalar))
+  }
+}
+
+/// 数字の大きなタイル。
+private struct StatTile: View {
+  var value: Int
+  var title: LocalizedStringKey
+  var systemImage: String
+
+  var body: some View {
+    VStack(spacing: 4) {
+      Image(systemName: systemImage).font(.subheadline).foregroundStyle(.tint)
+      Text("\(value)").font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
+      Text(title).font(.footnote).foregroundStyle(.secondary)
+    }
+    .frame(maxWidth: .infinity)
+    .padding(.vertical, 14)
+    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// 書いた動きの再生のシート（`.form`。D217）。
+private struct ReplaySheet: View {
+  var item: WeakCharacter
+  var onClose: () -> Void
+
+  var body: some View {
+    NavigationStack {
+      VStack(spacing: 16) {
+        // 線のデータは一覧に入れていないので、開いたときに読む。
+        StrokeReplay(strokes: ProgressStore.shared.strokes(of: item.latestMiss) ?? [])
+          .aspectRatio(1, contentMode: .fit)
+          .frame(maxWidth: 360)
+        Text(item.reasons.map(RecordMapping.label).joined(separator: "・"))
+          .font(.subheadline).foregroundStyle(.secondary)
+      }
+      .padding(24)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(Color(.systemGroupedBackground))
+      .navigationTitle(String(localized: "「\(LearningRecordView.char(item.characterID))」を書いた動き"))
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) { Button(role: .close, action: onClose) }
+      }
+    }
+    .tint(Theme.accent)
   }
 }
 
@@ -104,13 +201,12 @@ private struct CharacterMapGrid: View {
   var script: KanaScript
   var isLocked: (Character) -> Bool
 
-  /// 地図の並び（行ごと。空きは nil）。かなは「あ行・か行 …」を横に並べる。ABC は左から右。
+  /// 地図の並び（行ごと。空きは nil）。かなは子どもの五十音表と同じ向き。ABC は左から右。
   private var rows: [[Character?]] {
     switch script {
     case .hiragana, .katakana:
-      let table = KanaTable.main(script)
-      // 表は あ行が右の列。行ごとに（あ行から）並べ直す。
-      return (0..<table.columnCount).reversed().map { column in table.cells.map { $0[column] } }
+      // 子どもの地図（五十音表）と同じ向き。あ行が右の列（D217）。
+      return KanaTable.main(script).cells
     case .abc:
       return AbcTable.Page.allCases.flatMap { AbcTable.grid($0).cells }
     }
@@ -124,7 +220,7 @@ private struct CharacterMapGrid: View {
             if let char {
               cell(char)
             } else {
-              Color.clear.frame(width: 44, height: 44)
+              Color.clear.aspectRatio(1, contentMode: .fit).frame(maxWidth: 64)
             }
           }
         }
@@ -138,18 +234,13 @@ private struct CharacterMapGrid: View {
     let id = KanaTable.characterID(char, script: script) ?? ""
     let state = map[id] ?? .notYet
     return Text(String(char))
-      .font(.title3.bold())
-      .foregroundStyle(locked ? Color.secondary : Color.primary)
-      .frame(width: 44, height: 44)
+      .font(.title2.bold())
+      .foregroundStyle(locked ? Color.secondary.opacity(0.5) : Color.primary)
+      .frame(maxWidth: 64)
+      .aspectRatio(1, contentMode: .fit)
       .background(
-        locked ? Color.gray.opacity(0.12) : MapLegend.color(state), in: .rect(cornerRadius: 8)
+        locked ? Color.gray.opacity(0.08) : MapLegend.color(state), in: .rect(cornerRadius: 10)
       )
-      .overlay(alignment: .topTrailing) {
-        if locked {
-          Image(systemName: "lock.fill").font(.system(size: 9)).foregroundStyle(.secondary)
-            .padding(3)
-        }
-      }
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(
         locked
@@ -178,11 +269,11 @@ private struct MapLegend: View {
   }
 
   var body: some View {
-    HStack(spacing: 12) {
+    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), alignment: .leading)], spacing: 6) {
       ForEach([MapState.notYet, .practicing, .traced, .wroteAlone], id: \.self) { state in
-        HStack(spacing: 4) {
-          RoundedRectangle(cornerRadius: 3).fill(Self.color(state)).frame(width: 14, height: 14)
-          Text(Self.name(state))
+        HStack(spacing: 6) {
+          RoundedRectangle(cornerRadius: 4).fill(Self.color(state)).frame(width: 16, height: 16)
+          Text(Self.name(state)).font(.footnote)
         }
       }
     }

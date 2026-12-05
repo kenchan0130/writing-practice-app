@@ -6,7 +6,9 @@ final class FlowTownLockUITests: MojimachiUITestCase {
 
   @MainActor func testTownAndBack() {
     tap(button("たからもの"), "ホームの たからもの")
-    XCTAssertTrue(app.descendants(matching: .any)["tabTown"].firstMatch.waitForExistence(timeout: 10), "まちの タブが出ない")
+    XCTAssertTrue(
+      app.descendants(matching: .any)["tabTown"].firstMatch.waitForExistence(timeout: 10),
+      "まちの タブが出ない")
     tap(button("もどる"), "まちの ←")
     XCTAssertTrue(button("もじ").waitForExistence(timeout: 10), "ホームへ戻らない")
   }
@@ -17,14 +19,15 @@ final class FlowTownLockUITests: MojimachiUITestCase {
     openMap()
     tap(button("カタカナ"), "カタカナの つまみ")
     tap(button("カ"), "鍵つきの カ")
-    // 鍵の画面（D160）。ダイアログではなく、画面いっぱいに出る。価格や「かう」は出ない。
+    // 鍵のカード（D160・D220）。まん中に出る。価格や「かう」は出ない。
     let title = app.staticTexts["lockTitle"]
     XCTAssertTrue(title.waitForExistence(timeout: 10), "鍵の画面が出ない")
     XCTAssertEqual(title.label, "この もじは まだ ねむっているよ")
     XCTAssertTrue(button("おとなのひとに おねがいする").exists, "おねがいのボタンが出ない")
-    XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '¥'")).firstMatch.exists)
-    // 「←」で、何も記録せずに地図へ戻る。
-    tap(button("もどる"), "鍵の画面の ←")
+    XCTAssertFalse(
+      app.staticTexts.matching(NSPredicate(format: "label CONTAINS '¥'")).firstMatch.exists)
+    // 「×」で、何も記録せずに地図へ戻る。
+    closeLockCard()
     XCTAssertTrue(button("ニ").waitForExistence(timeout: 10), "地図へ戻らない")
     XCTAssertFalse(title.exists)
     tap(button("ニ"), "おためしの ニ")
@@ -39,20 +42,20 @@ final class FlowTownLockUITests: MojimachiUITestCase {
     tap(button("A"), "鍵つきの A")
     let title = app.staticTexts["lockTitle"]
     XCTAssertTrue(title.waitForExistence(timeout: 10), "鍵の画面が出ない")
-    tap(button("もどる"), "鍵の画面の ←")
+    closeLockCard()
     XCTAssertTrue(button("L").waitForExistence(timeout: 10), "地図へ戻らない")
     // こもじは、おためしの字がないので、どれも鍵。
     tap(button("こもじ"), "こもじの つまみ")
     tap(button("a"), "鍵つきの a")
     XCTAssertTrue(title.waitForExistence(timeout: 10), "鍵の画面が出ない")
-    tap(button("もどる"), "鍵の画面の ←")
+    closeLockCard()
     // すうじの 7 は、おためしの字。カードから書く画面へ入れる。
     tap(button("すうじ"), "すうじの つまみ")
     tap(button("7"), "おためしの 7")
     tap(button("かく"), "7 のカードの かく")
-    let panel = app.staticTexts["panelChar"]
-    XCTAssertTrue(panel.waitForExistence(timeout: 10), "書く画面が出ない")
-    XCTAssertEqual(panel.label, "7")
+    XCTAssertTrue(
+      app.otherElements["もじを かく ばしょ"].firstMatch.waitForExistence(timeout: 10), "書く画面が出ない")
+    XCTAssertTrue(button("7").isSelected, "7 が選ばれていない")
   }
 
   // MARK: - 6. おためしのことばのカード（D92・D199）

@@ -17,6 +17,8 @@ extension PenColor {
 /// ペンの色を変えるボタン（D88・D210）。「ペンたて」の文字はやめ、いまの色のペンの絵だけにした。
 /// 押すと、ボタンのそばに8色の吹き出し（ポップオーバー）が開く。押せる部分は 104pt 角（D101）。
 struct PenButton: View {
+  /// 帯の幅（画面の幅の割合。D218）。
+  var width: CGFloat = 104
   @State private var isOpen = false
 
   var body: some View {
@@ -35,17 +37,19 @@ struct PenButton: View {
           .shadow(radius: 1)
           .offset(x: 26, y: 26)
       }
-      .frame(width: 104, height: 104)
-      .background(Color.white.opacity(0.95), in: .rect(cornerRadius: 28))
-      .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.inkSoft.opacity(0.25), lineWidth: 2))
+      .frame(minWidth: width, minHeight: 104)
+      .background(.white, in: .rect(cornerRadius: Theme.Radius.button))
+      .softShadow()
     }
     .buttonStyle(.childPress)
-    .popover(isPresented: $isOpen, arrowEdge: .top) {
-      PenColorPicker(title: "ペンの いろを えらぼう", onClose: nil) { color in
+    // 向きは決めない（横向きで下に出すと切れる。場所のある側に自動で出る。D218）。
+    .popover(isPresented: $isOpen) {
+      PenColorPicker(title: "ペンの いろを えらぼう", onClose: nil, compact: true) { color in
         store.setPenColor(color)
         isOpen = false
       }
-      .padding(28)
+      .padding(24)
+      .presentationBackground(Theme.paper)
       .presentationCompactAdaptation(.popover)
     }
     .accessibilityLabel("ペンの いろ")
@@ -58,16 +62,20 @@ struct PenColorPicker: View {
   var title: LocalizedStringKey
   /// 閉じるボタン（なければ出さない。最初の起動では色を選んでもらう）。
   var onClose: (() -> Void)?
+  /// 小さな窓（ポップオーバー）用: 見出しなしで、丸を少し小さく並べる（横向きでも切れない。D218）。
+  var compact = false
   var onPick: (PenColor) -> Void
 
-  private let columns = Array(repeating: GridItem(.fixed(120), spacing: 24), count: 4)
+  private var columns: [GridItem] {
+    Array(repeating: GridItem(.fixed(compact ? 104 : 120), spacing: compact ? 16 : 24), count: 4)
+  }
 
   var body: some View {
     let store = ProgressStore.shared
     let current: PenColor? = store.needsPenColorChoice ? nil : store.penColor
     VStack(spacing: 32) {
-      Text(title).font(.ui(36, bold: true)).foregroundStyle(Theme.ink)
-      LazyVGrid(columns: columns, spacing: 24) {
+      if !compact { Text(title).font(.ui(36, bold: true)).foregroundStyle(Theme.ink) }
+      LazyVGrid(columns: columns, spacing: compact ? 16 : 24) {
         ForEach(PenColor.allCases, id: \.self) { color in
           Button {
             onPick(color)
@@ -80,7 +88,7 @@ struct PenColorPicker: View {
                   .foregroundStyle(.white)
               }
             }
-            .frame(width: 112, height: 112)
+            .frame(width: compact ? 104 : 112, height: compact ? 104 : 112)
             .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 4))
             .shadow(radius: 3)
           }

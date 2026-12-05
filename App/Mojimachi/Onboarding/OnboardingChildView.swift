@@ -10,7 +10,7 @@ struct OnboardingChildView: View {
   /// ホームへ移る。
   var onFinish: () -> Void
 
-  private enum Step {
+  private enum Step: Int {
     case character
     case greeting
     case letter
@@ -23,6 +23,10 @@ struct OnboardingChildView: View {
   @State private var step = Step.character
   @State private var activity = WritingActivity()
   @State private var kind: WordKind = .vehicle
+  /// 「なにが すき？」で選んだカード（ぽんと大きくなってから、次へ進む）。
+  @State private var chosenTheme: WordKind?
+  /// 手順の入れ替えの向き（進む・戻る）。
+  @State private var navigation = Motion.Navigation()
   @State private var word = ""
 
   /// 最初の1字は、呼び名の最初の字（なければ「あ」。D46）。
@@ -30,30 +34,39 @@ struct OnboardingChildView: View {
     nickname: ProgressStore.shared.currentProfile?.name ?? "")
 
   var body: some View {
-    content
-      // 「←」は、ひとつ前の手順へ戻る（最初の手順と、まちには出さない。D101・D216）。
-      .overlay(alignment: .topLeading) {
-        if showsBack {
-          BackButton(activity: activity) { goBack() }
-            .padding(.leading, 32)
-            .padding(.top, 12)
-            .transition(Motion.overlayTransition)
-        }
+    // 手順は、右からすべって入る。「←」で戻るときは、左から（D219）。
+    ZStack {
+      content
+        .id(step)
+        .transition(Motion.screenTransition(navigation))
+    }
+    // 「←」は、ひとつ前の手順へ戻る（最初の手順と、まちには出さない。D101・D216）。
+    .overlay(alignment: .topLeading) {
+      if showsBack {
+        BackButton(activity: activity) { goBack() }
+          .padding(.leading, 32)
+          .padding(.top, 12)
+          .transition(Motion.overlayTransition)
       }
-      .animation(Motion.gentle, value: showsBack)
+    }
+    .animation(Motion.gentle, value: showsBack)
   }
 
   private var showsBack: Bool { step != .character && step != .town }
 
+  /// 手順を変える。進むときは右から、戻るときは左から入る。
+  private func go(to next: Step) {
+    navigation.forward = next.rawValue >= step.rawValue
+    withAnimation(Motion.screen) { step = next }
+  }
+
   private func goBack() {
-    withAnimation(Motion.screen) {
-      switch step {
-      case .greeting: step = .character
-      case .letter: step = .greeting
-      case .theme: step = .letter
-      case .word: step = .theme
-      case .character, .town: break
-      }
+    switch step {
+    case .greeting: go(to: .character)
+    case .letter: go(to: .greeting)
+    case .theme: go(to: .letter)
+    case .word: go(to: .theme)
+    case .character, .town: break
     }
   }
 
@@ -66,13 +79,13 @@ struct OnboardingChildView: View {
       greetingStep
     case .letter:
       WritingCanvasView(activity: activity, start: letter) {
-        withAnimation(Motion.screen) { step = .theme }
+        go(to: .theme)
       }
     case .theme:
       themeStep.overlay { CaptionBubble(onScreen: [VoiceLine.onboardingLike.text]) }
     case .word:
       WordWritingView(activity: activity, start: word, locksWord: true) { _ in
-        withAnimation(Motion.screen) { step = .town }
+        go(to: .town)
       }
       .id(word)
     case .town:
@@ -92,7 +105,7 @@ struct OnboardingChildView: View {
         ForEach(MainCharacter.allCases, id: \.self) { character in
           Button {
             store.mainCharacter = character
-            withAnimation(Motion.screen) { step = .greeting }
+            go(to: .greeting)
           } label: {
             VStack(spacing: 16) {
               MainCharacterArt(character: character, size: 180)
@@ -120,7 +133,7 @@ struct OnboardingChildView: View {
     GreetingStep(
       character: store.mainCharacter, nickname: store.currentProfile?.displayName ?? ""
     ) {
-      withAnimation(Motion.screen) { step = .letter }
+      go(to: .letter)
     }
   }
 
@@ -135,30 +148,33 @@ struct OnboardingChildView: View {
           .font(.ui(56, bold: true))
           .foregroundStyle(Theme.ink)
       }
-      HStack(spacing: 32) {
+      HStack(spacing: 28) {
         ForEach(Onboarding.themes, id: \.self) { theme in
           Button {
-            kind = theme
-            word = Onboarding.starterWord(for: theme)
-            withAnimation(Motion.screen) { step = .word }
+            choose(theme)
           } label: {
             VStack(spacing: 16) {
-              Image(systemName: Self.symbol(theme))
-                .font(.system(size: 88))
-                .foregroundStyle(Self.color(theme))
-                .frame(height: 110)
+              Image(Self.asset(theme))
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 220, maxHeight: 200)
+                .accessibilityHidden(true)
               Text(Self.title(theme)).font(.ui(36, bold: true)).foregroundStyle(Theme.ink)
             }
-            .padding(24)
-            .frame(minWidth: 220, minHeight: 240)
-            .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
+            .padding(.vertical, 28)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 300)
+            .background(.white, in: .rect(cornerRadius: Theme.Radius.large, style: .continuous))
             .softShadow()
+            .scaleEffect(chosenTheme == theme ? 1.1 : 1)
+            .contentShape(.rect)
           }
           .buttonStyle(.childPress)
           .accessibilityLabel(Self.title(theme))
           .accessibilityIdentifier("onboardingTheme-\(theme.rawValue)")
         }
       }
+      .frame(maxWidth: 900)
       Spacer()
     }
     .padding(.horizontal, 32)
@@ -181,35 +197,27 @@ struct OnboardingChildView: View {
     }
   }
 
-  private static func symbol(_ kind: WordKind) -> String {
+  /// 「なにが すき？」のカードの絵（ことばの絵）。
+  private static func asset(_ kind: WordKind) -> String {
     switch kind {
-    case .vehicle: "car.side.fill"
-    case .animal: "pawprint.fill"
-    case .clothes: "tshirt.fill"
-    case .flyer: "bird.fill"
-    case .scenery: "leaf.fill"
-    case .swimmer: "fish.fill"
-    case .sky: "cloud.sun.fill"
-    case .plaything: "figure.play"
-    case .bodyAction: "hand.wave.fill"
-    case .furniture: "chair.fill"
-    case .seasonal: "flag.fill"
+    case .vehicle: "word-kuruma"
+    case .animal: "word-neko"
+    default: "word-fuku"
     }
   }
 
-  private static func color(_ kind: WordKind) -> Color {
-    switch kind {
-    case .vehicle: Color(red: 0.85, green: 0.3, blue: 0.25)
-    case .animal: Color(red: 0.62, green: 0.4, blue: 0.2)
-    case .clothes: Color(red: 0.25, green: 0.45, blue: 0.85)
-    case .flyer: Color(red: 0.3, green: 0.62, blue: 0.9)
-    case .scenery: Color(red: 0.4, green: 0.7, blue: 0.32)
-    case .swimmer: Color(red: 0.2, green: 0.6, blue: 0.85)
-    case .sky: Color(red: 0.35, green: 0.55, blue: 0.9)
-    case .plaything: Color(red: 0.95, green: 0.6, blue: 0.25)
-    case .bodyAction: Color(red: 0.93, green: 0.45, blue: 0.5)
-    case .furniture: Color(red: 0.8, green: 0.55, blue: 0.3)
-    case .seasonal: Color(red: 0.9, green: 0.42, blue: 0.5)
+  /// カードを選ぶ。ぽんと大きくなってから、次へ進む。
+  private func choose(_ theme: WordKind) {
+    guard chosenTheme == nil else { return }
+    kind = theme
+    word = Onboarding.starterWord(for: theme)
+    withAnimation(Motion.pop) { chosenTheme = theme }
+    Task {
+      try? await Task.sleep(for: .seconds(UITesting.seconds(0.3, uiTesting: 0.05)))
+      // 待っているあいだに子どもが戻った・別の所へ行ったときは、進めない。
+      guard step == .theme, chosenTheme == theme else { return }
+      go(to: .word)
+      chosenTheme = nil
     }
   }
 
@@ -217,7 +225,11 @@ struct OnboardingChildView: View {
 
   private var townStep: some View {
     ZStack(alignment: .bottom) {
-      TownView(layer: kind == .clothes ? .closet : .town)
+      if kind == .clothes {
+        ClosetView().background(Theme.background.ignoresSafeArea())
+      } else {
+        TownView()
+      }
       HStack(alignment: .bottom, spacing: 24) {
         MainCharacterArt(character: store.mainCharacter, size: 120)
         Spacer()
@@ -242,9 +254,6 @@ private struct GreetingStep: View {
   var nickname: String
   var onNext: () -> Void
 
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var waving = false
-
   private var line: String {
     VoicePlayer.shared.caption
       ?? (nickname.isEmpty ? String(localized: "こんにちは！") : String(localized: "\(nickname)、こんにちは！"))
@@ -254,18 +263,14 @@ private struct GreetingStep: View {
     VStack(spacing: 32) {
       Spacer()
       // 声の字幕は、この吹き出しに入れる（D216）。
-      SpeechBubble(tail: .down, tilt: -2, popKey: line, horizontalPadding: 40, verticalPadding: 24) {
+      SpeechBubble(tail: .down, tilt: -2, popKey: line, horizontalPadding: 40, verticalPadding: 24)
+      {
         Text(line).font(.ui(52, bold: true))
       }
       .accessibilityIdentifier("onboardingGreeting")
-      HStack(spacing: 8) {
-        MainCharacterArt(character: character, size: 280, pose: .wave)
-        Image(systemName: "hand.wave.fill")
-          .font(.system(size: 88))
-          .foregroundStyle(Theme.yellow)
-          .rotationEffect(.degrees(waving ? 18 : -18), anchor: .bottom)
-          .accessibilityHidden(true)
-      }
+      // 決まった高さの枠に入れる（言葉が変わっても、下のキャラクターやボタンは動かない。D219）。
+      .frame(height: 230, alignment: .bottom)
+      MainCharacterArt(character: character, size: 300, pose: .wave)
       Button(action: onNext) {
         Label("いこう！", systemImage: "arrow.right.circle.fill")
       }
@@ -274,12 +279,6 @@ private struct GreetingStep: View {
       Spacer()
     }
     .padding(.horizontal, 32)
-    .task {
-      VoicePlayer.shared.speak(.onboardingHello)
-      guard !reduceMotion else { return }
-      withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
-        waving = true
-      }
-    }
+    .task { VoicePlayer.shared.speak(.onboardingHello) }
   }
 }

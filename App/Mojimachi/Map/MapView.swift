@@ -74,43 +74,40 @@ struct MapView: View {
   var body: some View {
     GeometryReader { proxy in
       // ABC は1段7字（D180）。
+      let columns = selection.script == .abc ? AbcTable.lettersPerRow : 10
       let decision =
         selection.script == .abc
-        ? MapLayout.decide(
-          width: proxy.size.width, columns: AbcTable.lettersPerRow)
+        ? MapLayout.decide(width: proxy.size.width, columns: AbcTable.lettersPerRow)
         : MapLayout.decide(width: proxy.size.width)
+      // 「←」と字の種類・ページのつまみが1行に入るときは1行（D218）。入らないときは、ページのつまみを表のすぐ上に。
+      let oneRow = proxy.size.width >= 1040
       VStack(spacing: 12) {
-        // 「←」と字の種類のつまみを1行に。横に余裕があれば、ページのつまみも同じ行に並べる。
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 24) {
-            backSlot
-            scriptSwitch
-            Spacer(minLength: 0)
-            pageSwitch
-          }
-          VStack(spacing: 12) {
-            HStack(spacing: 24) {
-              backSlot
-              scriptSwitch
-              Spacer(minLength: 0)
-            }
-            pageSwitch
-          }
+        HStack(spacing: 24) {
+          backSlot
+          scriptSwitch
+          Spacer(minLength: 0)
+          if oneRow { pageSwitch }
         }
         .padding(.horizontal, 24)
-        if selection.script != .abc && selection.page == .basic && decision.split {
-          halfSwitch
-        }
-        // 残りの高さに表を入れる。入りきらないときは、自然に縦に送れる。
+        // 残りの高さに表を入れる。正方形のマスで、大きさは幅からと高さからの小さい方。
+        // 表（とおためしのことば）は、残りの場所のまん中に置く（D218）。
         GeometryReader { area in
-          let cell = fittedCell(decision: decision, height: area.size.height)
+          let cell = fittedCell(
+            decision: decision, columns: columns, size: area.size, abovePage: !oneRow)
           ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: 16) {
+              if !oneRow { pageSwitch }
+              if selection.script != .abc && selection.page == .basic && decision.split {
+                halfSwitch
+              }
               grid(decision: decision, cell: cell)
               if let word = trialWord {
-                TrialWordCard(word: word) { onTrialWord(word) }
+                // ひらいている字で書ける ことばだと分かるよう、表のすぐ下に、ひとことを添える。
+                VStack(spacing: 8) {
+                  Text("この もじで かこう").font(.ui(24, bold: true)).foregroundStyle(Theme.inkSoft)
+                  TrialWordCard(word: word) { onTrialWord(word) }
+                }
               }
-              Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, minHeight: area.size.height)
           }
@@ -124,12 +121,24 @@ struct MapView: View {
     }
   }
 
-  /// 残りの高さに表が収まる字の大きさ。幅から決めた大きさより大きくはしない。収まらないとき（1.5cm 角より小さくなるとき）は 1.5cm 角のまま、縦に送る（D125）。
-  private func fittedCell(decision: MapLayout.Decision, height: Double) -> MapCellSize {
+  /// 正方形のマスの大きさ。幅から決めた大きさと、残りの高さから決めた大きさの、小さい方。
+  /// 1.5cm 角より小さくなるときは、1.5cm 角のまま、縦に送る（D125）。
+  private func fittedCell(
+    decision: MapLayout.Decision, columns: Int, size: CGSize, abovePage: Bool
+  ) -> MapCellSize {
     let gap = MapLayout.gap
     var rows = 0.0
-    var extra = 2 * 16.0 + 12
-    if trialWord != nil { extra += TrialWordCard.height + 16 }
+    var extra = 16.0  // 上下のすきま
+    var stacked = 0.0  // 表の上下に重なる部品の数（すきま 16 を足す）
+    if trialWord != nil {
+      extra += TrialWordCard.height
+      stacked += 1
+    }
+    if abovePage {
+      extra += 104
+      stacked += 1
+    }
+    var cols = Double(columns)
     if selection.script == .abc {
       rows = Double(AbcTable.grid(selection.abcPage).cells.count)
     } else {
@@ -140,19 +149,24 @@ struct MapView: View {
           ? KanaTable.halves(selection.script)[min(selection.half, 1)]
           : KanaTable.main(selection.script)
         rows = Double(grid.cells.count)
-        extra += 28 + gap
+        if decision.split {
+          extra += 104
+          stacked += 1
+          cols = 5
+        }
       case .extra:
         let small = KanaTable.small(selection.script)
         let wraps = decision.split || small.columnCount > 9
         rows = Double(KanaTable.dakuon(selection.script).cells.count) + (wraps ? 2 : 1)
-        extra += 28 + gap + 24 + 4
+        extra += 24  // 2つの表の間
+        if decision.split { cols = 5 }
       }
     }
-    let byHeight = (height - extra - gap * (rows - 1)) / rows
-    // 幅は列で決まる。高さは余った分だけ、幅の1.7倍まで伸ばす。
-    let h = max(MapLayout.minCell, min(decision.cell * 1.7, byHeight))
-    let w = decision.cell
-    return MapCellSize(width: w, height: byHeight >= w ? h : max(MapLayout.minCell, byHeight))
+    extra += stacked * 16
+    let byWidth = (size.width - 2 * MapLayout.edge - gap * (cols - 1)) / cols
+    let byHeight = (size.height - extra - gap * (rows - 1)) / rows
+    let side = max(MapLayout.minCell, min(byWidth, byHeight))
+    return MapCellSize(width: side, height: side)
   }
 
   // MARK: - つまみ（2cm 角以上。D101）
@@ -331,24 +345,17 @@ private struct MapCell: View {
         .padding(
           isSmallKana ? EdgeInsets(top: 0, leading: 10, bottom: 8, trailing: 0) : EdgeInsets()
         )
-        .background(Color.white.opacity(0.75), in: .rect(cornerRadius: Theme.Radius.cell))
-        .overlay(alignment: .topTrailing) { badge }
+        // 鍵のかかった字は、鍵の絵をマスごとに付けず、うすくするだけ（D218）。
+        .background(
+          Color.white.opacity(locked ? 0.3 : 0.9), in: .rect(cornerRadius: Theme.Radius.cell)
+        )
+        .opacity(locked ? 0.6 : 1)
         .frame(width: size.width, height: size.height)
         .contentShape(.rect)
     }
     .buttonStyle(.childPress)
     .accessibilityLabel(String(char))
     .accessibilityValue(locked ? String(localized: "ロックされています") : "")
-  }
-
-  @ViewBuilder
-  private var badge: some View {
-    if locked {
-      Image(systemName: "lock.fill")
-        .font(.system(size: size.width * 0.22))
-        .foregroundStyle(Theme.inkSoft)
-        .padding(6)
-    }
   }
 }
 
@@ -357,7 +364,7 @@ private struct MapCell: View {
 private struct TrialWordCard: View {
   var word: String
   var action: () -> Void
-  static let height = 120.0
+  static let height = 120.0 + 32
 
   var body: some View {
     Button(action: action) {

@@ -458,6 +458,17 @@
         }
       }
     },
+    "いえに はいる": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go into the house"
+          }
+        }
+      }
+    },
     "いえの なか": {
       "extractionState": "manual",
       "localizations": {
@@ -586,6 +597,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rabbit"
+          }
+        }
+      }
+    },
+    "えいごの ことば": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "English words"
           }
         }
       }
@@ -843,6 +865,17 @@
         }
       }
     },
+    "きく": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        }
+      }
+    },
     "きっちり": {
       "extractionState": "manual",
       "localizations": {
@@ -909,39 +942,6 @@
         }
       }
     },
-    "えいごの ことば": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "English words"
-          }
-        }
-      }
-    },
-    "にほんごの ことば": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Japanese words"
-          }
-        }
-      }
-    },
-    "ねむっている ことば": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A sleeping word"
-          }
-        }
-      }
-    },
     "ことばを さがす": {
       "extractionState": "manual",
       "localizations": {
@@ -960,6 +960,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start the word over"
+          }
+        }
+      }
+    },
+    "こども %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Child %lld"
           }
         }
       }
@@ -1015,6 +1026,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Could not open the storage on this iPad. Current records will be lost when the app is closed. Check the free space on the iPad and open the app again."
+          }
+        }
+      }
+    },
+    "この もじで かこう": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write with these letters"
           }
         }
       }
@@ -1154,6 +1176,17 @@
         }
       }
     },
+    "しゅじんこう": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hero"
+          }
+        }
+      }
+    },
     "しりとり": {
       "extractionState": "manual",
       "localizations": {
@@ -1245,6 +1278,17 @@
         }
       }
     },
+    "たからもの": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Treasures"
+          }
+        }
+      }
+    },
     "たのしく\nかこうね！": {
       "shouldTranslate": false
     },
@@ -1280,6 +1324,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switch child"
+          }
+        }
+      }
+    },
+    "つぎの ことば": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next word"
           }
         }
       }
@@ -1496,6 +1551,17 @@
         }
       }
     },
+    "にほんごの ことば": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Japanese words"
+          }
+        }
+      }
+    },
     "ねこ": {
       "extractionState": "manual",
       "localizations": {
@@ -1503,6 +1569,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cat"
+          }
+        }
+      }
+    },
+    "ねむっている ことば": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sleeping word"
           }
         }
       }
@@ -1672,50 +1749,6 @@
         }
       }
     },
-    "たからもの": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Treasures"
-          }
-        }
-      }
-    },
-    "やあ！": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hi!"
-          }
-        }
-      }
-    },
-    "しゅじんこう": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hero"
-          }
-        }
-      }
-    },
-    "いえに はいる": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Go into the house"
-          }
-        }
-      }
-    },
     "まち": {
       "extractionState": "manual",
       "localizations": {
@@ -1756,6 +1789,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "See the town"
+          }
+        }
+      }
+    },
+    "みる": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Watch"
           }
         }
       }
@@ -1860,6 +1904,17 @@
         }
       }
     },
+    "もっと みる": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See more"
+          }
+        }
+      }
+    },
     "もどる": {
       "extractionState": "manual",
       "localizations": {
@@ -1867,6 +1922,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Back"
+          }
+        }
+      }
+    },
+    "やあ！": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hi!"
           }
         }
       }
@@ -2109,6 +2175,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Privacy policy"
+          }
+        }
+      }
+    },
+    "ペンの いろ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pen color"
           }
         }
       }
@@ -2443,6 +2520,17 @@
         }
       }
     },
+    "右手": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right hand"
+          }
+        }
+      }
+    },
     "同期の切り替えは、次にアプリを開いたときから効きます。オフにしても、この iPad と iCloud の記録は残ります。": {
       "extractionState": "manual",
       "localizations": {
@@ -2648,6 +2736,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Left-right direction"
+          }
+        }
+      }
+    },
+    "左手": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left hand"
           }
         }
       }
@@ -3272,57 +3371,629 @@
     "？": {
       "shouldTranslate": false
     },
-    "きく": {
+    "なまえ なし %lld": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listen"
+            "value": "No Name %lld"
           }
         }
       }
     },
-    "みる": {
+    "%@の記録を消しますか？": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Watch"
+            "value": "Delete %@'s records?"
           }
         }
       }
     },
-    "ペンの いろ": {
+    "記録をリセット": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pen color"
+            "value": "Reset Records"
           }
         }
       }
     },
-    "左手": {
+    "同期はオフです": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Left hand"
+            "value": "Sync is off"
           }
         }
       }
     },
-    "右手": {
+    "今週の字": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Right hand"
+            "value": "Letters This Week"
+          }
+        }
+      }
+    },
+    "文字の種類": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letter type"
+          }
+        }
+      }
+    },
+    "今週 %lld 字 書きました": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld letters written this week"
+          }
+        }
+      }
+    },
+    "データとプライバシー": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data & Privacy"
+          }
+        }
+      }
+    },
+    "iCloud のデータを消しますか？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the iCloud data?"
+          }
+        }
+      }
+    },
+    "書いた動きを見ます": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows how it was written"
+          }
+        }
+      }
+    },
+    "状態": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        }
+      }
+    },
+    "整える": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage"
+          }
+        }
+      }
+    },
+    "プライバシーと安心": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Privacy & Safety"
+          }
+        }
+      }
+    },
+    "iCloud のアカウントが変わりました": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your iCloud account changed"
+          }
+        }
+      }
+    },
+    "そのほか": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More"
+          }
+        }
+      }
+    },
+    "同期しています": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing"
+          }
+        }
+      }
+    },
+    "バージョン": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version"
+          }
+        }
+      }
+    },
+    "%@を削除しますか？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete %@?"
+          }
+        }
+      }
+    },
+    "追加": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "キャンセル": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "この iPad の中だけに保存しています": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved on this iPad only"
+          }
+        }
+      }
+    },
+    "お問い合わせ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contact"
+          }
+        }
+      }
+    },
+    "押すと、書いた動きを見られます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to see how it was written."
+          }
+        }
+      }
+    },
+    "保存先を開けませんでした": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't open the storage"
+          }
+        }
+      }
+    },
+    "ずっと無料": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free forever"
+          }
+        }
+      }
+    },
+    "この子": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this child"
+          }
+        }
+      }
+    },
+    "書く練習": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing"
+          }
+        }
+      }
+    },
+    "ほかの iPad が iCloud のデータを消しました": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another iPad deleted the iCloud data"
+          }
+        }
+      }
+    },
+    "お試しの字だけ書けます": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only trial letters can be written"
+          }
+        }
+      }
+    },
+    "答え、まだ入っていません": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer, not entered yet"
+          }
+        }
+      }
+    },
+    "文字": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letters"
+          }
+        }
+      }
+    },
+    "前の記録が見つかりません": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earlier records not found"
+          }
+        }
+      }
+    },
+    "全員の学習記録を消しますか？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete everyone's learning records?"
+          }
+        }
+      }
+    },
+    "子ども全員の学習記録・文字の地図・アルバムが消えます。設定とまちは残ります。元に戻せません。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All children's learning records, letter maps and albums will be deleted. Settings and towns stay. This can't be undone."
+          }
+        }
+      }
+    },
+    "今日の字": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letters Today"
+          }
+        }
+      }
+    },
+    "この子の学習記録・文字の地図・アルバムが消えます。設定とまちは残ります。元に戻せません。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This child's learning records, letter map and album will be deleted. Settings and town stay. This can't be undone."
+          }
+        }
+      }
+    },
+    "ほかの iPad は、次に開いたときに保護者用の画面で知らせて、同期をオフにします。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other iPads will show a notice in the Parent Area the next time they open, and turn sync off."
+          }
+        }
+      }
+    },
+    "iCloud からサインアウトしました": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed out of iCloud"
+          }
+        }
+      }
+    },
+    "くわしく見る": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show details"
+          }
+        }
+      }
+    },
+    "お試し中（%@ が書けます）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trial (%@ can be written)"
+          }
+        }
+      }
+    },
+    "同期しています・最後は %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing. Last: %@"
+          }
+        }
+      }
+    },
+    "わかりました": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "見る": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        }
+      }
+    },
+    "オンにすると、声も効果音もすべて止めます。iPad が消音のときも、音は出ません。つまみを離すと、その大きさで1回鳴らします。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When on, all voices and sound effects stop. Sounds also stay off when the iPad is muted. Releasing a slider plays one sound at that volume."
+          }
+        }
+      }
+    },
+    "削除": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
+          }
+        }
+      }
+    },
+    "いま使っている子の記録です": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Records of the current child"
+          }
+        }
+      }
+    },
+    "1人だけリセットするときは「子どもたち」から。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To reset just one child, use Children."
+          }
+        }
+      }
+    },
+    "お子さまが鍵のかかった文字を見て、おとなにおねがいしました。購入するかどうかは、保護者の方が決めてください。左へなぞると消せます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your child saw a locked letter and asked a grown-up. You decide whether to buy. Swipe left to dismiss."
+          }
+        }
+      }
+    },
+    "今週の日": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Days This Week"
+          }
+        }
+      }
+    },
+    "同期": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync"
+          }
+        }
+      }
+    },
+    "購入済み": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchased"
+          }
+        }
+      }
+    },
+    "先にこの iPad の同期をオフにして、iCloud にあるもじまちのデータを消します。この iPad の中の記録は残ります。ほかの iPad の記録も消えることがあります。元に戻せません。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync on this iPad is turned off first, then the Mojimachi data in iCloud is deleted. Records on this iPad stay. Records on other iPads may disappear. This can't be undone."
+          }
+        }
+      }
+    },
+    "6人まで登録できます。記録は子どもごとに分けて保存します。左へなぞるか長押しすると、いつも使う子にする・記録のリセット・削除ができます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to 6 children. Records are kept separately for each child. Swipe left or touch and hold a row to make it the default child, reset its records, or delete it."
+          }
+        }
+      }
+    },
+    "子どもを追加": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add Child"
+          }
+        }
+      }
+    },
+    "書き方": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing Style"
+          }
+        }
+      }
+    },
+    "この子の記録とまちも消えます。元に戻せません。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This child's records and town will be deleted too. This can't be undone."
+          }
+        }
+      }
+    },
+    "すべて使えます": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All available"
           }
         }
       }

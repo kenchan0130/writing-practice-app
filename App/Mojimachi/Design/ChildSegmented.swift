@@ -23,6 +23,8 @@ struct ChildSegmented<ID: Hashable>: View {
   var selection: ID
   /// 小さい字（ページの切り替えなど）。
   var small = false
+  /// 全画面の絵（まち・いえ。夜は暗い空）の上に出すとき、土台を紙のように白くして、選んでいない字も読めるようにする。
+  var onScene = false
   var onSelect: (ID) -> Void
 
   @Namespace private var plate
@@ -68,7 +70,14 @@ struct ChildSegmented<ID: Hashable>: View {
       }
     }
     .padding(6)
-    .background(Theme.ink.opacity(0.08), in: .capsule)
+    .background {
+      if onScene {
+        Capsule().fill(Color.white.opacity(0.78))
+          .softShadow(Theme.Shadow(color: .black.opacity(0.12), radius: 8, y: 3))
+      } else {
+        Capsule().fill(Theme.ink.opacity(0.08))
+      }
+    }
     .animation(Motion.gentle, value: selection)
   }
 }

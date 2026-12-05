@@ -8,10 +8,10 @@ import UIKit
 extension TownScene {
   private static let houseEnteredKey = "houseEnteredCount"
   /// 光って知らせる回数（いえに入った回数が、これより少ないあいだ）。
-  private static let hintTimes = 3
+  static let hintTimes = 3
 
   /// いえに入った回数（いえの絵を押したときも、いえのタブで入ったときも数える。確かめ用の起動では、数えない）。
-  private static var enteredCount: Int {
+  static var enteredCount: Int {
     UserDefaults.standard.integer(forKey: houseEnteredKey)
   }
 
@@ -23,11 +23,10 @@ extension TownScene {
 
   /// いえの絵の大きさ。
   var houseSide: CGFloat { min(unit * 0.62, max(unit * 0.3, houseWidth * 1.15)) }
-  private var houseWidth: CGFloat { unit * 0.23 * 2.6 }
+  private var houseWidth: CGFloat { unit * 0.23 * 2.9 }
 
   func addCharacterHouse(to world: SKNode, area: HouseArea) {
     houseNode = nil
-    guard layer == .town else { return }
     let side = houseSide
     let node = SKNode()
     node.name = "characterHouse"
@@ -41,16 +40,18 @@ extension TownScene {
     // 玄関（絵の 真ん中、下から 28%）。
     let door = CGPoint(x: 0, y: side * (0.277 - 0.1))
     if canEnterHouse, Self.enteredCount < Self.hintTimes, !reduceMotion {
-      let glow = SKShapeNode(ellipseOf: CGSize(width: side * 0.34, height: side * 0.4))
+      // 玄関のあかり: ふちのぼけた小さな丸が、そっと明るくなったり暗くなったりする（D219）。
+      let glow = SKSpriteNode(texture: Self.glowTexture)
+      glow.size = CGSize(width: side * 0.3, height: side * 0.36)
       glow.position = door
-      glow.fillColor = UIColor(red: 1, green: 0.92, blue: 0.4, alpha: 0.75)
-      glow.strokeColor = .clear
+      glow.blendMode = .add
       glow.zPosition = 1
+      glow.alpha = 0.35
       glow.run(
         .repeatForever(
           .sequence([
-            .group([.fadeAlpha(to: 0.15, duration: 0.7), .scale(to: 0.85, duration: 0.7)]),
-            .group([.fadeAlpha(to: 0.9, duration: 0.7), .scale(to: 1.15, duration: 0.7)]),
+            .group([.fadeAlpha(to: 0.8, duration: 0.9), .scale(to: 1.08, duration: 0.9)]),
+            .group([.fadeAlpha(to: 0.3, duration: 0.9), .scale(to: 0.94, duration: 0.9)]),
           ])))
       node.addChild(glow)
       // 玄関の上で ぴょこぴょこ はねる「ここ」の しるし。
@@ -75,6 +76,26 @@ extension TownScene {
     world.addChild(node)
     houseNode = node
   }
+
+  /// ふちが ぼけた、やわらかい あかりの絵（まんなかが黄色で、まわりへ消える）。
+  private static let glowTexture: SKTexture = {
+    let side: CGFloat = 128
+    let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+      let colors = [
+        UIColor(red: 1, green: 0.93, blue: 0.5, alpha: 1).cgColor,
+        UIColor(red: 1, green: 0.85, blue: 0.35, alpha: 0).cgColor,
+      ]
+      guard
+        let gradient = CGGradient(
+          colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors as CFArray, locations: [0, 1])
+      else { return }
+      let center = CGPoint(x: side / 2, y: side / 2)
+      context.cgContext.drawRadialGradient(
+        gradient, startCenter: center, startRadius: 0, endCenter: center, endRadius: side / 2,
+        options: [])
+    }
+    return SKTexture(image: image)
+  }()
 
   private static func arrowPath(width: CGFloat) -> CGPath {
     let path = CGMutablePath()

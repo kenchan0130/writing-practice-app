@@ -20,7 +20,7 @@ final class PopPresenter {
 
   /// ダイアログを出す。`id` が同じものを出し直すと置きかえる。
   func show<Content: View>(
-    id: String, dismissesOnBackdrop: Bool = false, showsClose: Bool? = nil,
+    id: String, dismissesOnBackdrop: Bool = false,
     closeIdentifier: String = "popClose", sound: SoundPlayer.Effect? = .dialog,
     onDismiss: (() -> Void)? = nil,
     @ViewBuilder content: () -> Content
@@ -29,7 +29,7 @@ final class PopPresenter {
     self.id = id
     self.content = AnyView(content())
     self.dismissesOnBackdrop = dismissesOnBackdrop
-    self.showsClose = showsClose ?? dismissesOnBackdrop
+    self.showsClose = dismissesOnBackdrop
     self.closeIdentifier = closeIdentifier
     self.onDismiss = onDismiss
   }

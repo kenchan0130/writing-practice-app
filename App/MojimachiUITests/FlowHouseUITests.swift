@@ -28,7 +28,7 @@ final class FlowHouseUITests: MojimachiUITestCase {
     enterHouseFromTown()
     XCTAssertTrue(element("houseScene").waitForExistence(timeout: 10), "まちから いえに入れない")
     // おもちゃばこは、からっぽ。エラーは出さない（D117）。
-    tap(element("toyBoxButton"), "いえの おもちゃばこ")
+    tap(element("houseToyBox"), "いえの おもちゃばこ")
     XCTAssertTrue(element("toyBoxEmpty").waitForExistence(timeout: 10), "おもちゃばこが開かない")
     tap(element("toyBoxClose"), "おもちゃばこの とじる")
     tap(element("closetButton"), "いえの クローゼット")
@@ -50,15 +50,15 @@ final class FlowHouseUITests: MojimachiUITestCase {
     XCTAssertTrue(element("toyBoxButton").waitForExistence(timeout: 10), "まちの おもちゃばこが出ない")
     enterHouseFromTown()
     XCTAssertTrue(element("houseScene").waitForExistence(timeout: 10), "いえが出ない")
-    tap(element("toyBoxButton"), "いえの おもちゃばこ")
+    tap(element("houseToyBox"), "いえの おもちゃばこ")
     XCTAssertTrue(element("toyBoxItem-なべ").waitForExistence(timeout: 10), "なべ が おもちゃばこにない")
     XCTAssertTrue(element("toyBoxItem-おわん").exists, "おわん が おもちゃばこにない")
     XCTAssertFalse(element("toyBoxItem-はし").exists, "はし は出ているはず")
     // なべ を出す。出してからいちばん長い はし が、入れ替わりでしまわれる。
     tap(element("toyBoxItem-なべ"), "おもちゃばこの なべ")
-    XCTAssertTrue(element("toyBoxButton").waitForExistence(timeout: 10))
+    XCTAssertTrue(element("houseToyBox").waitForExistence(timeout: 10))
     XCTAssertFalse(element("toyBoxTitle").waitForExistence(timeout: 1), "おもちゃばこが閉じない")
-    tap(element("toyBoxButton"), "いえの おもちゃばこ")
+    tap(element("houseToyBox"), "いえの おもちゃばこ")
     XCTAssertTrue(element("toyBoxItem-はし").waitForExistence(timeout: 10), "はし がしまわれていない")
     XCTAssertTrue(element("toyBoxItem-おわん").exists)
     XCTAssertFalse(element("toyBoxItem-なべ").exists, "なべ が出ていない")
@@ -74,5 +74,25 @@ final class FlowHouseUITests: MojimachiUITestCase {
     XCTAssertTrue(element("houseScene").waitForExistence(timeout: 10), "いえが出ない")
     tap(button("もどる"), "いえの ←")
     XCTAssertTrue(button("もじ").waitForExistence(timeout: 10), "ホームへ戻らない")
+  }
+
+  /// 何もない まちには、案内が出て、「ことば」へ行ける（D219）。
+  @MainActor func testEmptyTownHintLeadsToWords() {
+    tap(button("たからもの"), "ホームの たからもの")
+    XCTAssertTrue(element("townEmptyHint").waitForExistence(timeout: 10), "案内が出ない")
+    tap(element("townEmptyKotoba"), "案内の ことば")
+    XCTAssertTrue(
+      app.descendants(matching: .any)["places"].firstMatch.waitForExistence(timeout: 10)
+        || button("もどる").waitForExistence(timeout: 10), "ことばの画面へ行かない")
+    XCTAssertFalse(element("townScene").exists, "まちが残っている")
+  }
+
+  /// クローゼットは、服を押すとゆれて、名前を読む。服がなければ案内（D219）。
+  @MainActor func testClosetShowsClothes() {
+    relaunch(["-seedTown", "YES", "-screen", "closet"])
+    XCTAssertTrue(element("closetCloth-ふく").waitForExistence(timeout: 10), "服が出ない")
+    XCTAssertTrue(element("closetCloth-ぼうし").exists)
+    tap(element("closetCloth-ふく"), "服")
+    XCTAssertTrue(element("closetCloth-ふく").exists)
   }
 }

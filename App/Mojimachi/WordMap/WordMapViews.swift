@@ -10,6 +10,19 @@ import SwiftUI
 
 /// 場所のカードの色。
 enum PlaceStyle {
+  private static let placeOfWord: [String: String] = {
+    var map: [String: String] = [:]
+    for theme in WordMap.themes {
+      for word in theme.words where map[word] == nil { map[word] = theme.placeID }
+    }
+    return map
+  }()
+
+  /// そのことばの場所の色（しりとり・もじから さがす で、カードの色に使う。D220）。
+  static func color(forWord word: String) -> Color {
+    color(placeOfWord[EnglishWords.base(of: word)] ?? "")
+  }
+
   static func color(_ id: String) -> Color {
     switch id {
     case "eki": Color(red: 0.80, green: 0.91, blue: 0.99)
@@ -50,17 +63,20 @@ struct PictureCard: View {
   var body: some View {
     Button(action: action) {
       VStack(spacing: 8) {
-        Image(asset)
-          .renderingMode(locked ? .template : .original)
-          .resizable().scaledToFit()
-          .foregroundStyle(Theme.ink.opacity(0.28))
-          .padding(.horizontal, 10)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .accessibilityHidden(true)
         Group {
           if locked {
-            Image(systemName: "lock.fill").font(.system(size: 30, weight: .bold))
-              .foregroundStyle(Theme.inkSoft)
+            // ねむっている見た目（D220）: 絵は うすい色のまま。
+            Image(asset).resizable().scaledToFit().sleepingPicture()
+          } else {
+            Image(asset).resizable().scaledToFit()
+          }
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+        Group {
+          if locked {
+            SleepingMark(size: 34)
           } else {
             Text(title)
               .font(font)
@@ -91,8 +107,11 @@ struct PictureCard: View {
   }
 }
 
-/// 列の数と1枚の大きさを、画面の幅と枚数から決める。
-func cardLayout(count: Int, width: CGFloat, maxSize: CGFloat) -> (columns: Int, size: CGFloat) {
+/// 列の数と1枚の大きさを、画面の幅と枚数から決める。少ないときは大きく（`maxSize` まで）。
+/// `height` があれば、1行におさまる大きさをこえない。
+func cardLayout(count: Int, width: CGFloat, height: CGFloat? = nil, maxSize: CGFloat)
+  -> (columns: Int, size: CGFloat)
+{
   let spacing: CGFloat = 28
   let usable = width - 64
   let wide = width > 1000
@@ -104,8 +123,27 @@ func cardLayout(count: Int, width: CGFloat, maxSize: CGFloat) -> (columns: Int, 
   case 4: columns = wide ? 4 : 2
   default: columns = wide ? 4 : 3
   }
-  let size = min(maxSize, (usable - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+  var size = min(maxSize, (usable - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+  if let height, count <= columns {
+    size = min(size, (height - 40) / 0.92)
+  }
   return (columns, max(size, 170))
+}
+
+/// 場所の絵を、大きく うすく、下に敷く（場所に入った感じ。D220）。
+struct PlaceBackdrop: View {
+  var placeID: String
+
+  var body: some View {
+    Image("place-\(placeID)")
+      .resizable().scaledToFit()
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+      .padding(.horizontal, 40)
+      .padding(.bottom, 12)
+      .opacity(0.2)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
 }
 
 struct CardGrid<Item: Identifiable, Content: View>: View {
@@ -144,11 +182,13 @@ struct Heading: View {
 // MARK: - まちの地図
 
 /// 場所を選ぶ（まちの地図）。絵のあることばがある場所だけを出す。
+/// しりとり・ずかんの入口は、下に、白い絵つきのカード2枚を並べる（色の塗りの帯はやめた。D220）。
+/// 下の段は、場所のカードの列の下に入るので、4段目をおおわない。
 struct PlacesView: View {
   var onSelect: (Place) -> Void
-  /// 下の帯の「しりとり」（D35・D166）。
+  /// 「しりとり」（D35・D166）。
   var onShiritori: () -> Void = {}
-  /// 下の帯の「ずかん」（D181）。
+  /// 「ずかん」（D181）。
   var onZukan: () -> Void = {}
 
   var body: some View {
@@ -160,84 +200,61 @@ struct PlacesView: View {
       GeometryReader { proxy in
         let layout = cardLayout(count: places.count, width: proxy.size.width, maxSize: 380)
         ScrollView {
-          VStack(spacing: 24) {
-            CardGrid(items: places, columns: layout.columns, size: layout.size) { place in
-              PictureCard(
-                asset: "place-\(place.id)", title: place.name, color: PlaceStyle.color(place.id),
-                size: layout.size, font: .ui(34, bold: true)
-              ) { onSelect(place) }
-            }
+          CardGrid(items: places, columns: layout.columns, size: layout.size) { place in
+            PictureCard(
+              asset: "place-\(place.id)", title: place.name, color: PlaceStyle.color(place.id),
+              size: layout.size, font: .ui(34, bold: true)
+            ) { onSelect(place) }
           }
-          .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
+          .frame(maxWidth: .infinity, alignment: .top)
           .padding(.vertical, 12)
           .padding(.bottom, 24)
         }
       }
     }
-    .safeAreaInset(edge: .bottom) { WordMapBand(onShiritori: onShiritori, onZukan: onZukan) }
-  }
-}
-
-/// まちの地図の下の固定の帯（D35・D166・D181）。ことばに出会う遊びの入口（しりとり・ずかん）を並べる。
-private struct WordMapBand: View {
-  var onShiritori: () -> Void
-  var onZukan: () -> Void
-
-  var body: some View {
-    HStack(spacing: 24) {
-      BandButton(
-        title: String(localized: "しりとり"), character: ProgressStore.shared.mainCharacter,
-        color: Theme.pink,
-        action: onShiritori)
-      BandButton(
-        title: String(localized: "ずかん"), systemImage: "book.fill", color: Theme.green,
-        action: onZukan)
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      HStack(spacing: 24) {
+        EntranceCard(title: String(localized: "しりとり"), action: onShiritori) {
+          MainCharacterArt(
+            character: ProgressStore.shared.mainCharacter, size: 84, pose: .wave)
+        }
+        EntranceCard(title: String(localized: "ずかん"), action: onZukan) {
+          Image(systemName: "book.fill")
+            .font(.system(size: 56, weight: .bold))
+            .foregroundStyle(Theme.accent)
+        }
+      }
+      .padding(.horizontal, 32)
+      .padding(.vertical, 12)
+      .frame(maxWidth: .infinity)
+      .background(Theme.background.opacity(0.92))
     }
-    .padding(.horizontal, 32)
-    .padding(.vertical, 12)
-    .frame(maxWidth: .infinity)
-    .background(.white.opacity(0.7))
   }
 }
 
-/// 帯の大きなボタン（高さ 104pt をこえる。D101）。
-private struct BandButton: View {
+/// ことばに出会う遊び（しりとり・ずかん）の入口。白いカードに絵と茶色の字（色の塗りは使わない。D216・D220）。
+private struct EntranceCard<Art: View>: View {
   var title: String
-  var character: MainCharacter?
-  var systemImage: String?
-  var color: Color
   var action: () -> Void
-
-  init(
-    title: String, character: MainCharacter? = nil, systemImage: String? = nil, color: Color,
-    action: @escaping () -> Void
-  ) {
-    self.title = title
-    self.character = character
-    self.systemImage = systemImage
-    self.color = color
-    self.action = action
-  }
+  @ViewBuilder var art: () -> Art
 
   var body: some View {
     Button(action: action) {
       HStack(spacing: 16) {
-        if let character {
-          MainCharacterArt(character: character, size: 80, pose: .wave)
-        } else if let systemImage {
-          Image(systemName: systemImage).font(.system(size: 56, weight: .bold))
-        }
-        Text(title).font(.ui(38, bold: true))
+        art().accessibilityHidden(true)
+        Text(title)
+          .font(.ui(38, bold: true))
+          .foregroundStyle(Theme.ink)
       }
-      .foregroundStyle(.white)
-      .padding(.horizontal, 36)
       .frame(maxWidth: 420, minHeight: 112)
       .frame(maxWidth: .infinity)
-      .background(color.gradient, in: .rect(cornerRadius: Theme.Radius.button))
+      .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
       .softShadow()
     }
     .buttonStyle(.childPress)
+    .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
+    .accessibilityAddTraits(.isButton)
   }
 }
 
@@ -254,36 +271,41 @@ struct ThemesView: View {
       Heading(text: place.name, besideBack: true)
         .padding(.top, 12)
       GeometryReader { proxy in
-        let layout = cardLayout(count: themes.count, width: proxy.size.width, maxSize: 320)
-        ScrollView {
-          VStack(spacing: 24) {
-            if themes.contains(where: { $0.row != nil }) {
-              // 広い画面では、2列を横に並べて、スクロールしなくても見えるようにする。
-              let wide = proxy.size.width > 1000
-              let rows = HouseRow.allCases.filter { row in themes.contains { $0.row == row } }
-              let groupWidth =
-                wide ? proxy.size.width / CGFloat(max(rows.count, 1)) : proxy.size.width
-              let group = ForEach(rows, id: \.self) { row in
-                let inRow = themes.filter { $0.row == row }
-                VStack(spacing: 16) {
-                  Text(row.name).font(.ui(30, bold: true)).foregroundStyle(Theme.inkSoft)
-                  grid(
-                    inRow, layout: cardLayout(count: inRow.count, width: groupWidth, maxSize: 320))
+        let layout = cardLayout(
+          count: themes.count, width: proxy.size.width, height: proxy.size.height, maxSize: 380)
+        ZStack {
+          PlaceBackdrop(placeID: place.id)
+          ScrollView {
+            VStack(spacing: 24) {
+              if themes.contains(where: { $0.row != nil }) {
+                // 広い画面では、2列を横に並べて、スクロールしなくても見えるようにする。
+                let wide = proxy.size.width > 1000
+                let rows = HouseRow.allCases.filter { row in themes.contains { $0.row == row } }
+                let groupWidth =
+                  wide ? proxy.size.width / CGFloat(max(rows.count, 1)) : proxy.size.width
+                let group = ForEach(rows, id: \.self) { row in
+                  let inRow = themes.filter { $0.row == row }
+                  VStack(spacing: 16) {
+                    Text(row.name).font(.ui(30, bold: true)).foregroundStyle(Theme.inkSoft)
+                    grid(
+                      inRow, layout: cardLayout(count: inRow.count, width: groupWidth, maxSize: 320)
+                    )
+                  }
+                  .frame(maxWidth: .infinity, alignment: .top)
                 }
-                .frame(maxWidth: .infinity, alignment: .top)
-              }
-              if wide {
-                HStack(alignment: .top, spacing: 0) { group }
+                if wide {
+                  HStack(alignment: .top, spacing: 0) { group }
+                } else {
+                  VStack(spacing: 24) { group }
+                }
               } else {
-                VStack(spacing: 24) { group }
+                grid(themes, layout: layout)
               }
-            } else {
-              grid(themes, layout: layout)
             }
+            .frame(maxWidth: .infinity, alignment: .top)
+            .padding(.vertical, 12)
+            .padding(.bottom, 24)
           }
-          .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
-          .padding(.vertical, 12)
-          .padding(.bottom, 24)
         }
       }
     }
@@ -341,25 +363,30 @@ struct WordCardsView: View {
       .padding(.top, 12)
       .padding(.horizontal, 24)
       GeometryReader { proxy in
-        let layout = cardLayout(count: words.count, width: proxy.size.width, maxSize: 280)
-        ScrollView {
-          VStack(spacing: 24) {
-            CardGrid(items: words, columns: layout.columns, size: layout.size) { word in
-              let lock = WordAccess.lockedScript(of: word.text, entitlements: entitlements)
-              PictureCard(
-                asset: WordArt.assetName(for: word.text), title: word.text,
-                color: PlaceStyle.color(theme.placeID), size: layout.size, font: .learning(40),
-                locked: lock != nil
-              ) {
-                if let lock { onLocked(lock) } else { onSelect(word.text) }
+        let layout = cardLayout(
+          count: words.count, width: proxy.size.width, height: proxy.size.height,
+          maxSize: words.count <= 4 ? 380 : 300)
+        ZStack {
+          PlaceBackdrop(placeID: theme.placeID)
+          ScrollView {
+            VStack(spacing: 24) {
+              CardGrid(items: words, columns: layout.columns, size: layout.size) { word in
+                let lock = WordAccess.lockedScript(of: word.text, entitlements: entitlements)
+                PictureCard(
+                  asset: WordArt.assetName(for: word.text), title: word.text,
+                  color: PlaceStyle.color(theme.placeID), size: layout.size, font: .learning(40),
+                  locked: lock != nil
+                ) {
+                  if let lock { onLocked(lock) } else { onSelect(word.text) }
+                }
+                .accessibilityIdentifier("wordCard-\(word.text)")
               }
-              .accessibilityIdentifier("wordCard-\(word.text)")
             }
+            .frame(maxWidth: .infinity, alignment: .top)
+            .padding(.vertical, 12)
+            .padding(.bottom, 24)
+            .padding(.horizontal, 24)
           }
-          .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
-          .padding(.vertical, 12)
-          .padding(.bottom, 24)
-          .padding(.horizontal, 24)
         }
       }
     }

@@ -4,13 +4,23 @@ import RecordKit
 import SpriteKit
 import SwiftUI
 
-/// わたしのまち（試作。D8・D53）。乗り物と動物は動きまわり、服は横木にかかって揺れる（D53）。
+/// わたしのまち（D8・D53・D219）。乗り物と動物は動きまわる。絵は画面いっぱい（端から端、下まで）で、操作は絵の上に浮かぶ。
 struct TownView: View {
   private let store = ProgressStore.shared
   @State private var scene: TownScene
 
-  /// いえ（いえの なか）へ行く。まちの中の いえの絵を おすと呼ぶ（D213）。nil なら、いえに入れない（クローゼット）。
+  /// いえ（いえの なか）へ行く。まちの中の いえの絵を おすと呼ぶ（D213）。nil なら、いえに入れない（はじめての流れのまち）。
   var onHouse: (() -> Void)?
+  /// 「ことば」へ行く。何もない まちに出す案内の絵から呼ぶ（D219）。nil なら、案内は出さない。
+  var onKotoba: (() -> Void)?
+  /// 増えるたびに、いえが見える所へ すべっていく（いえのタブから まちのタブへ戻ったとき）。
+  var focusToken = 0
+  /// いま見えているか。見えていないあいだは、絵を止め、傾き・声・空・体の記録を始めない（D220）。
+  var isActive = true
+  /// 見えたことが一度でもあるか（空・体・傾き・声は、はじめて見えたときに始める）。
+  @State private var activated = false
+  /// 子どもが まちを横に動かしたか（動かせると知らせる しるしを消す）。
+  @State private var hasScrolled = false
 
   /// ステッカーを貼る・はがす あいだ（§3.3・D54）。下の列が、ステッカーの入れ物になる。
   @State private var stickerMode: Bool
@@ -24,10 +34,11 @@ struct TownView: View {
   ///   - startsWithStickers: ステッカーの入れ物を開いて始める（おたのしみ ボックスの「まちに はる」から）。
   ///   - focusHouse: キャラクターのいえが見える所から始める（いえから「←」で戻ったとき。D213）。
   init(
-    layer: TownScene.Layer = .town, startsWithStickers: Bool = false, focusHouse: Bool = false,
-    onHouse: (() -> Void)? = nil
+    startsWithStickers: Bool = false, focusHouse: Bool = false, focusToken: Int = 0,
+    onHouse: (() -> Void)? = nil, onKotoba: (() -> Void)? = nil, isActive: Bool = true
   ) {
-    let scene = TownScene(layer: layer)
+    self.isActive = isActive
+    let scene = TownScene()
     scene.focusHouse = focusHouse
     scene.canEnterHouse = onHouse != nil
     _scene = State(initialValue: scene)
@@ -36,8 +47,10 @@ struct TownView: View {
       // 確かめ用: `-stickerTray YES` で、ステッカーの入れ物を開いておく。
       if UserDefaults.standard.bool(forKey: "stickerTray") { stickers = true }
     #endif
-    _stickerMode = State(initialValue: stickers && layer == .town)
+    _stickerMode = State(initialValue: stickers)
     self.onHouse = onHouse
+    self.onKotoba = onKotoba
+    self.focusToken = focusToken
   }
 
   /// まちに貼ってあるステッカー。
@@ -115,86 +128,118 @@ struct TownView: View {
       canPlay: { PurchaseStore.shared.entitlements.canPlayNumber($0) })
   }
 
+  /// 何もない まち（物もステッカーも ない）か。案内の絵を出す。
+  private var isEmpty: Bool { store.placed.isEmpty && store.stickers.isEmpty }
+
   var body: some View {
-    // 絵が、残りの高さいっぱいに広がる（題は出さない。上のタブが題になる。D213）。
-    VStack(alignment: .leading, spacing: 16) {
-      GeometryReader { proxy in
-        SpriteView(scene: scene)
-          .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.paper))
-          .softShadow()
-          .onAppear {
-            scene.size = proxy.size
-            #if DEBUG
-              debugSeedTown(store)
-            #endif
-            scene.setCharacter(store.mainCharacter)
-            scene.show(store.placed, board: store.board)
-            scene.setSky(skyRecords)
-            scene.setBody(bodyRecords)
-            scene.setApples(appleCount)
-            startTreats()
-          }
-          .onDisappear {
-            tilt.stop()
-            scene.onEnterHouse = nil
-          }
-          .onChange(of: scenePhase) { _, phase in
-            if phase == .active { startTilt() } else { tilt.stop() }
-          }
-          .onChange(of: store.stickerEvents) { scene.setStickers(townStickers) }
-          .onChange(of: stickerMode) { _, on in scene.setStickerMode(on) }
-          .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(StickerTray.space)) } action: {
-            sceneFrame = $0
-          }
-          .accessibilityElement()
-          .accessibilityLabel(
-            scene.layer == .town ? Text("まちの ステッカー") : Text("クローゼット"))
-          .accessibilityValue(Text(verbatim: scene.layer == .town ? "\(townStickers.count)" : ""))
-          .accessibilityIdentifier("townScene")
-          // まちの絵の中のステッカーは VoiceOver で選べないので、はがす操作を別に用意する。
-          .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
-            if let last = townStickers.last { store.removeSticker(last.id) }
-          }
-          // いえの絵は VoiceOver で選べないので、入る操作を別に用意する（D213）。
-          .accessibilityAction(named: Text("いえに はいる")) { onHouse?() }
-          .onChange(of: store.placed) { _, placed in scene.show(placed, board: store.board) }
-          .onChange(of: store.moves) { scene.show(store.placed, board: store.board) }
-          .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
-          .onChange(of: store.log.words) {
-            scene.setSky(skyRecords)
-            scene.setBody(bodyRecords)
-          }
-          .onChange(of: store.log.characters) { scene.setApples(appleCount) }
-      }
-      // ステッカーの入れ物と おもちゃばこ（§3.3・D185）。まちの物に重ならないよう、まちの下の列に置く。
-      if scene.layer == .town, stickerMode {
-        StickerTray(
-          stickers: looseStickers, hasPlaced: !townStickers.isEmpty, drag: $drag,
-          onTap: stick, onDrop: drop, onClose: { stickerMode = false })
-      } else if scene.layer == .town, !store.stickers.isEmpty || hasBoxed {
-        HStack(spacing: 16) {
-          // ステッカーを1枚でも持っていれば出す（何もないのに開く行き止まりを作らない）。
-          if !store.stickers.isEmpty {
-            StickerButton { stickerMode = true }
-          }
-          Spacer()
-          // 入りきらない物があるときだけ出す（D74）。
-          if hasBoxed {
-            ToyBoxButton { ToyBoxPresenter.show(groups: ShelfGroup.town) }
-          }
+    // 絵は、画面いっぱい（端から端、下まで）。上の「←」・タブと、下の入れ物・ボタンは、絵の上に浮かせる（D219）。
+    GeometryReader { proxy in
+      ZStack(alignment: .bottom) {
+        sceneView(size: proxy.size)
+        if onKotoba != nil, isEmpty, !stickerMode {
+          EmptyTownHint(onKotoba: { onKotoba?() })
+            .padding(.bottom, max(proxy.safeAreaInsets.bottom, 24) + 24)
+            .transition(.opacity)
         }
+        if !hasScrolled, !stickerMode, scene.worldWidth > proxy.size.width * scene.zoom * 1.05 {
+          ScrollHint()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .padding(.trailing, 20)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+        }
+        controls
+          .padding(.horizontal, 32)
+          .padding(.bottom, max(proxy.safeAreaInsets.bottom, 12) + 12)
       }
+      .animation(Motion.gentle, value: stickerMode)
+      .animation(Motion.gentle, value: hasScrolled)
     }
+    .ignoresSafeArea()
     .coordinateSpace(.named(StickerTray.space))
     .overlay { StickerGhost(drag: drag) }
-    .padding(.horizontal, 32)
-    .padding(.top, 8)
-    .padding(.bottom, 24)
+    .onChange(of: focusToken) { scene.glideToHouse() }
   }
 
-  /// ステッカーと傾きの準備（まちだけ）。
+  /// まちの絵（SpriteKit）。
+  private func sceneView(size: CGSize) -> some View {
+    SpriteView(scene: scene, isPaused: !isActive)
+      .onAppear {
+        scene.size = size
+        #if DEBUG
+          debugSeedTown(store)
+        #endif
+        scene.setCharacter(store.mainCharacter)
+        scene.show(board: store.board)
+        scene.setApples(appleCount)
+        startTreats()
+        if isActive { activate() }
+      }
+      .onChange(of: isActive) { _, active in
+        if active { activate() } else { tilt.stop() }
+      }
+      .onDisappear {
+        tilt.stop()
+        scene.onEnterHouse = nil
+        scene.onPan = nil
+      }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .active, isActive { startTilt() } else { tilt.stop() }
+      }
+      .onChange(of: store.stickerEvents) { scene.setStickers(townStickers) }
+      .onChange(of: stickerMode) { _, on in scene.setStickerMode(on) }
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .named(StickerTray.space))
+      } action: {
+        sceneFrame = $0
+      }
+      .accessibilityElement()
+      .accessibilityLabel(Text("まちの ステッカー"))
+      .accessibilityValue(Text(verbatim: "\(townStickers.count)"))
+      .accessibilityIdentifier("townScene")
+      // まちの絵の中のステッカーは VoiceOver で選べないので、はがす操作を別に用意する。
+      .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
+        if let last = townStickers.last { store.removeSticker(last.id) }
+      }
+      // いえの絵は VoiceOver で選べないので、入る操作を別に用意する（D213）。
+      .accessibilityAction(named: Text("いえに はいる")) { onHouse?() }
+      .onChange(of: store.placed) { scene.show(board: store.board) }
+      .onChange(of: store.moves) { scene.show(board: store.board) }
+      .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
+      .onChange(of: store.log.words) {
+        guard activated else { return }
+        scene.setSky(skyRecords)
+        scene.setBody(bodyRecords)
+      }
+      .onChange(of: store.log.characters) { scene.setApples(appleCount) }
+  }
+
+  /// 下に浮かぶ、ステッカーの入れ物と おもちゃばこ（§3.3・D185）。入れ物は下からすべって出入りする。
+  @ViewBuilder private var controls: some View {
+    if stickerMode {
+      StickerTray(
+        stickers: looseStickers, hasPlaced: !townStickers.isEmpty, ownsAny: !store.stickers.isEmpty,
+        drag: $drag, onTap: stick, onDrop: drop, onClose: { stickerMode = false }
+      )
+      .transition(.stickerTray)
+    } else if !store.stickers.isEmpty || hasBoxed {
+      HStack(spacing: 16) {
+        // ステッカーを1枚でも持っていれば出す（何もないのに開く行き止まりを作らない）。
+        if !store.stickers.isEmpty {
+          StickerButton { stickerMode = true }
+        }
+        Spacer()
+        // 入りきらない物があるときだけ出す（D74）。
+        if hasBoxed {
+          ToyBoxButton { ToyBoxPresenter.show(groups: ShelfGroup.town) }
+        }
+      }
+      .transition(.opacity)
+    }
+  }
+
+  /// ステッカーと傾きの準備。
   private func startTreats() {
-    guard scene.layer == .town else { return }
     scene.setStickers(townStickers)
     scene.setStickerMode(stickerMode)
     // まちの絵（SKScene）が持つ closure は、この View を捕まえない（捕まえると、まちを開くたびに
@@ -203,12 +248,22 @@ struct TownView: View {
     let tilt = tilt
     scene.onStickerPeel = { id in store.removeSticker(id) }
     scene.onEnterHouse = onHouse
+    let scrolled = $hasScrolled
+    scene.onPan = { if !scrolled.wrappedValue { scrolled.wrappedValue = true } }
     scene.tiltProvider = { [weak scene] in
       let orientation =
         scene?.view?.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait
       return tilt.tilt(orientation: orientation)
     }
+  }
+
+  /// まちが はじめて見えたときに、空・体・傾き・声を始める。2回目からは、傾きだけ もどす。
+  private func activate() {
     startTilt()
+    guard !activated else { return }
+    activated = true
+    scene.setSky(skyRecords)
+    scene.setBody(bodyRecords)
     // 夜は、主人公が眠そうにする（§3.5）。声は、アプリを開いてから1回だけ。
     if TownClock.phase().isSleepy, !stickerMode, !Self.saidSleepy {
       Self.saidSleepy = true
@@ -218,11 +273,65 @@ struct TownView: View {
 
   /// まちが見えていて、「動きを減らす」がオフのときだけ、傾きを読む。
   private func startTilt() {
-    guard scene.layer == .town, !UIAccessibility.isReduceMotionEnabled else { return }
+    guard !UIAccessibility.isReduceMotionEnabled else { return }
     tilt.start()
   }
 
   private static var saidSleepy = false
+}
+
+/// 何もない まちに出す案内（D219）。主人公と、ひとこと、「ことば」へ行ける絵。
+private struct EmptyTownHint: View {
+  var onKotoba: () -> Void
+
+  var body: some View {
+    VStack(spacing: 8) {
+      SpeechBubble(tail: .down, tilt: -2) {
+        Text("ことばを かくと、\nここに でてくるよ")
+          .font(.ui(32, bold: true))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .accessibilityIdentifier("townEmptyHint")
+      HStack(alignment: .bottom, spacing: 24) {
+        MainCharacterArt(character: ProgressStore.shared.mainCharacter, size: 190)
+        Button(action: onKotoba) {
+          VStack(spacing: 4) {
+            Image("part-home-kotoba")
+              .resizable().scaledToFit()
+              .frame(width: 110, height: 110)
+              .accessibilityHidden(true)
+            Text("ことば").font(.ui(28, bold: true)).foregroundStyle(Theme.ink)
+          }
+          .frame(width: 164, height: 170)
+          .background(.white, in: .rect(cornerRadius: Theme.Radius.medium, style: .continuous))
+          .softShadow()
+          .contentShape(.rect)
+        }
+        .buttonStyle(.childPress)
+        .accessibilityLabel("ことば")
+        .accessibilityIdentifier("townEmptyKotoba")
+      }
+    }
+  }
+}
+
+/// まちが横に動かせると知らせる、右はしの矢印（動かすと消える）。
+private struct ScrollHint: View {
+  @State private var nudge = false
+
+  var body: some View {
+    Image(systemName: "chevron.right")
+      .font(.system(size: 36, weight: .bold))
+      .foregroundStyle(Theme.ink)
+      .frame(width: 72, height: 72)
+      .glassEffect(.regular.tint(.white.opacity(0.6)), in: .circle)
+      .offset(x: nudge ? 6 : -6)
+      .onAppear {
+        guard !Motion.reduced else { return }
+        withAnimation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true)) { nudge = true }
+      }
+      .accessibilityHidden(true)
+  }
 }
 
 #if DEBUG

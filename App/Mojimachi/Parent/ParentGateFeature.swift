@@ -41,6 +41,8 @@ nonisolated struct ParentGateFeature {
     var outcome: Outcome?
     /// 保護者用の画面を開いたまま5分たって、確認が切れた（D49）。画面がこれを見て閉じる。
     var parentAreaExpired = false
+    /// まちがえた回数（画面が横にゆれて、エラーの振動を出すきっかけ。D217）。
+    var wrongCount = 0
 
     init(gate: ParentGate = Self.makeGate()) {
       self.gate = gate
@@ -61,7 +63,7 @@ nonisolated struct ParentGateFeature {
         && lhs.gate.question == rhs.gate.question && lhs.gate.mistakes == rhs.gate.mistakes
         && lhs.gate.lockedUntil == rhs.gate.lockedUntil
         && lhs.gate.lastActivity == rhs.gate.lastActivity
-        && lhs.parentAreaExpired == rhs.parentAreaExpired
+        && lhs.parentAreaExpired == rhs.parentAreaExpired && lhs.wrongCount == rhs.wrongCount
     }
   }
 
@@ -73,7 +75,7 @@ nonisolated struct ParentGateFeature {
   enum Action: Equatable {
     /// 画面が開いた。入力とメッセージを空にする。
     case opened
-    /// キーパッドの 0〜9・「消す」・「OK」。
+    /// キーパッドの 0〜9・「消す」（1字）・「OK」。
     case keyPressed(String)
     case cancelTapped
     case deviceAuthFinished(Bool)
@@ -103,7 +105,8 @@ nonisolated struct ParentGateFeature {
       case .keyPressed(let key):
         switch key {
         case "消す":
-          state.input = ""
+          // 1字ずつ消す（D217。パスコードの画面と同じ）。
+          state.input = String(state.input.dropLast())
         case "OK":
           return submit(&state)
         default:
@@ -120,6 +123,7 @@ nonisolated struct ParentGateFeature {
           return .send(.passed)
         }
         state.gate.close()
+        state.wrongCount += 1
         state.message = String(localized: "iPad の確認ができませんでした")
         return .none
 
@@ -175,8 +179,10 @@ nonisolated struct ParentGateFeature {
       }
       return .send(.passed)
     case .wrong(let remaining):
+      state.wrongCount += 1
       state.message = String(localized: "もう一度どうぞ。あと \(remaining) 回試せます")
     case .locked(let until):
+      state.wrongCount += 1
       state.message = String(localized: "\(Int(until - now) + 1) 秒待ってから試してください")
     }
     return .none

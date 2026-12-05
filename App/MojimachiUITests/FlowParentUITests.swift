@@ -28,7 +28,7 @@ final class FlowParentUITests: MojimachiUITestCase {
 
   @MainActor func testParentGateCancel() {
     openGate()
-    app.buttons["やめる"].tap()
+    app.buttons["キャンセル"].tap()
     let gone = NSPredicate(format: "exists == false")
     expectation(for: gone, evaluatedWith: app.staticTexts["保護者の方へ"])
     waitForExpectations(timeout: 10)
@@ -40,6 +40,60 @@ final class FlowParentUITests: MojimachiUITestCase {
     answerGate()
     XCTAssertTrue(
       app.navigationBars["保護者用の画面"].waitForExistence(timeout: 10), "保護者用の画面が開かない")
+    // 開いたときは「学習記録」が選ばれていて、右に中身が出る（D217）。
+    XCTAssertTrue(app.navigationBars["学習記録"].waitForExistence(timeout: 10), "学習記録が最初に出ない")
+    // 確認と同じシートの中で入れ替わる。右上の「閉じる」で閉じて、ホームへ戻る。
+    XCTAssertFalse(app.staticTexts["保護者の方へ"].exists, "確認が残っている")
+    app.buttons["閉じる"].firstMatch.tap()
+    XCTAssertTrue(button("もじ").waitForExistence(timeout: 10), "閉じたあとホームへ戻らない")
+  }
+
+  /// 消えるのは1字ずつ。まちがえると答えが空になって、もう一度答えられる。
+  @MainActor func testParentGateDeleteAndWrongAnswer() {
+    openGate()
+    app.buttons["1"].tap()
+    app.buttons["2"].tap()
+    app.buttons["消す"].tap()
+    XCTAssertEqual(app.otherElements["gateAnswer"].firstMatch.label, "1")
+    app.buttons["消す"].tap()
+    // 答えをわざとまちがえる（かけ算の答えは 36 以上なので、1 はまちがい）。
+    app.buttons["1"].tap()
+    app.buttons["OK"].tap()
+    XCTAssertTrue(
+      app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'もう一度どうぞ'")).firstMatch
+        .waitForExistence(timeout: 10), "まちがいの知らせが出ない")
+    XCTAssertTrue(app.staticTexts["保護者の方へ"].exists, "まちがいなのに確認が閉じた")
+    answerGate()
+    XCTAssertTrue(
+      app.navigationBars["保護者用の画面"].waitForExistence(timeout: 10), "保護者用の画面が開かない")
+  }
+
+  /// 保護者用の画面の項目を1つずつ開く。
+  @MainActor func testParentAreaPages() {
+    openGate()
+    answerGate()
+    XCTAssertTrue(app.navigationBars["保護者用の画面"].waitForExistence(timeout: 10))
+    for page in ["子どもたち", "書く練習", "音と表示", "購入", "データとプライバシー", "サポート", "学習記録"] {
+      tap(app.buttons[page].firstMatch, page)
+      XCTAssertTrue(
+        app.navigationBars[page].waitForExistence(timeout: 10), "\(page) が開かない")
+    }
+  }
+
+  /// 赤い字の行は、確認ダイアログを出してから実行する（D217）。
+  @MainActor func testResetAllAsksForConfirmation() {
+    openGate()
+    answerGate()
+    tap(app.buttons["データとプライバシー"].firstMatch, "データとプライバシー")
+    // 横向きなど狭いときは、下まで送る。
+    let reset = app.buttons["全員の記録をリセット"].firstMatch
+    for _ in 0..<5 where !reset.exists {
+      app.collectionViews.allElementsBoundByIndex.last?.swipeUp()
+    }
+    tap(reset, "全員の記録をリセット")
+    XCTAssertTrue(
+      app.staticTexts["全員の学習記録を消しますか？"].waitForExistence(timeout: 10), "確認ダイアログが出ない")
+    XCTAssertFalse(app.staticTexts["全員の記録をリセットしました。設定とまちは残っています。"].exists)
   }
 }
 

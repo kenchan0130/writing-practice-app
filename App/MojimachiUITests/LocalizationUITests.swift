@@ -44,9 +44,13 @@ final class LocalizationUITests: MojimachiUITestCase {
     app.buttons["OK"].tap()
 
     // 保護者用の画面の項目が英語。
+    // 左の列の題と、最初に開く中身（学習記録）の題が英語。
     XCTAssertTrue(app.navigationBars["Parent Area"].waitForExistence(timeout: 10), "保護者用の画面が英語でない")
+    XCTAssertTrue(
+      app.navigationBars["Learning Record"].waitForExistence(timeout: 10), "学習記録の題が英語でない")
     for title in ["Learning Record", "Children", "Purchases", "Sound & Display", "Support"] {
-      XCTAssertTrue(app.buttons[title].firstMatch.exists, "\(title) が英語で出ない")
+      XCTAssertTrue(
+        app.buttons[title].firstMatch.waitForExistence(timeout: 10), "\(title) が英語で出ない")
     }
     XCTAssertFalse(app.buttons["学習記録"].exists)
 

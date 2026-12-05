@@ -27,33 +27,30 @@ struct WritingCanvasView: View {
   var body: some View {
     GeometryReader { outer in
       let landscape = outer.size.width > outer.size.height
+      // パネルと帯の幅は、画面の幅の割合で決める（13インチでも間が空かない。D218）。
+      let panelWidth = outer.size.width * 0.3
+      let stripWidth = max(122, outer.size.width * 0.09)
       Group {
         if landscape {
           // 横向き: 書く手と反対の側にパネル（右利きなら左）。D154。
           HStack(alignment: .top, spacing: 24) {
-            if panelOnLeft, !model.isOnboarding { sidePanel(vertical: true) }
-            // 道具は、書く場所の横にくっつけて縦に並べる。パネルと反対の側（書く手の側）。
-            // 左ききは左側になるので、「←」の下から始める（D210）。
-            if !toolsOnRight { toolBar(vertical: true).padding(.top, 116) }
-            mainColumn(landscape: true)
-            if toolsOnRight { toolBar(vertical: true) }
-            if !panelOnLeft, !model.isOnboarding { sidePanel(vertical: true) }
+            if panelOnLeft, !model.isOnboarding { sidePanel(vertical: true, width: panelWidth) }
+            paperBlock(landscape: true, stripWidth: stripWidth)
+            if !panelOnLeft, !model.isOnboarding { sidePanel(vertical: true, width: panelWidth) }
           }
         } else {
-          // 縦向き: 横に置くと書く場所が狭くなるので、上に置く。
-          // 1段目は「←」（ContentView が左上に重ねる）と同じ段に、字の矢印と小さな表を並べる（D210）。
-          VStack(spacing: 12) {
+          // 縦向き: 1段目は「←」（ContentView が左上に重ねる）の右に、行の表。
+          // 2段目はキャラクターとひとこと・きく・みる。あとは、書く場所をできるだけ大きく（D218）。
+          VStack(spacing: 8) {
             if !model.isOnboarding {
-              sidePanel(vertical: false)
+              sidePanel(vertical: false, width: panelWidth)
                 .padding(.leading, Self.backSlot)
-              HStack(spacing: 12) {
-                LetterActions(model: model)
-                WritingHelper(model: model, vertical: false)
-                Spacer(minLength: 0)
-                PenButton()
-              }
+                .frame(height: 104)
+              WritingHelper(model: model, vertical: false)
+            } else {
+              statusLine
             }
-            mainColumn(landscape: false)
+            paperBlock(landscape: false, stripWidth: stripWidth)
           }
         }
       }
@@ -66,7 +63,7 @@ struct WritingCanvasView: View {
     .onAppear { model.announceLetter() }
     .onDisappear { model.stopAll() }
     .overlay(alignment: .topTrailing) {
-      // はじめての流れは、段がないので、右上に置く（ふだんは声の段の右端。D210）。
+      // はじめての流れは、段がないので、右上に置く（ふだんは紙の縁の帯。D210）。
       if model.isOnboarding { PenButton().padding(24) }
     }
     // 字幕は、キャラクターの吹き出しに入れる（WritingHelper）。キャラクターのいない、はじめての流れだけ、
@@ -74,23 +71,12 @@ struct WritingCanvasView: View {
     .overlay {
       CaptionBubble(onScreen: [model.guidance], inCharacter: !model.isOnboarding, top: 150)
     }
-    .overlay {
-      if model.showsCelebration, let rating = model.finishedRating, let char = model.currentChar {
-        CelebrationView(
-          rating: rating, char: char, apples: model.appleCount,
-          onTap: { model.dismissCelebration() },
-          frozenAt: Self.frozenCelebration
-        )
-        .accessibilityIdentifier("celebration")
-      }
-    }
-    .animation(Motion.gentle, value: model.showsCelebration)
   }
 
-  /// 「←」の幅（104）とすきま。1段目の字の矢印は、これだけ右に置く（D210）。
+  /// 「←」の幅（104）とすきま。1段目の行の表は、これだけ右に置く（D210）。
   static let backSlot: CGFloat = 120
 
-  /// 確かめ用: ごほうびを止めて見せる秒数。
+  /// 確かめ用: ごほうびの動きを止めて見せる秒数。
   private static var frozenCelebration: Double? {
     #if DEBUG
       UserDefaults.standard.bool(forKey: "freezeCelebration") ? 0.9 : nil
@@ -99,7 +85,7 @@ struct WritingCanvasView: View {
     #endif
   }
 
-  /// 横向きの道具の帯は、パネルと反対の側。右ききは右、左ききは左。はじめての流れはパネルがないので右。
+  /// 帯は、書く手の側（パネルと反対の側）。右ききは右、左ききは左。はじめての流れはパネルがないので右。
   private var toolsOnRight: Bool { panelOnLeft || model.isOnboarding }
 
   /// パネルは書く手と反対の側に置く（D154）。右利きなら左。
@@ -107,90 +93,128 @@ struct WritingCanvasView: View {
     ProgressStore.shared.currentProfile?.handedness != .left
   }
 
-  private func sidePanel(vertical: Bool) -> some View {
-    WritingPanel(model: model, vertical: vertical) {
+  private func sidePanel(vertical: Bool, width: CGFloat) -> some View {
+    WritingPanel(model: model, vertical: vertical, width: width) {
       onLocked(model.script.entitlementScript)
     }
   }
 
-  /// 状態の一言・書く場所・画の点・ボタン。
-  private func mainColumn(landscape: Bool) -> some View {
-    VStack(spacing: 12) {
-      if model.isOnboarding {
-        statusLine(landscape: landscape)
-      }
+  /// 書く場所と、紙の縁の帯（紙に効く）、紙の下のまん中の進むボタン（D218）。
+  /// 横向きは帯を紙の横に縦に、縦向きは紙の下の段の両端に置く（進むボタンは、まん中）。
+  private func paperBlock(landscape: Bool, stripWidth: CGFloat) -> some View {
+    let goHeight: CGFloat = 104
+    return VStack(spacing: 12) {
+      if landscape, model.isOnboarding { statusLine }
       GeometryReader { proxy in
+        let reserved = landscape ? stripWidth + 12 : 0
+        let below = goHeight + 12
         let side =
-          min(proxy.size.width, proxy.size.height) * (ProgressStore.shared.largeGrid ? 1 : 0.98)
-        canvas
-          .overlay(alignment: .bottom) { feedbackBadge }
-          .frame(width: side, height: side)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .onAppear {
-            model.side = side
-            #if DEBUG
-              if let until = UserDefaults.standard.string(forKey: "simulateUntil") {
-                model.simulateModelWriting(until: PracticeStep(rawValue: until))
-              } else if UserDefaults.standard.bool(forKey: "simulateWriting") {
-                model.simulateModelWriting()
-              }
-            #endif
+          min(proxy.size.width - reserved, proxy.size.height - below)
+          * (ProgressStore.shared.largeGrid ? 1 : 0.98)
+        VStack(spacing: 12) {
+          HStack(alignment: .top, spacing: 12) {
+            if landscape, !toolsOnRight { paperStrip(vertical: true, width: stripWidth) }
+            paper.frame(width: side, height: side)
+            if landscape, toolsOnRight { paperStrip(vertical: true, width: stripWidth) }
           }
-          .onChange(of: side) { _, newValue in model.side = newValue }
+          // 紙の下のまん中。縦向きは、両端に帯（左: 道具・右: ペン）。
+          HStack(spacing: 12) {
+            if landscape, !toolsOnRight { Color.clear.frame(width: stripWidth) }
+            Group {
+              if landscape {
+                goButton(compact: false)
+              } else {
+                portraitBar(width: side)
+              }
+            }
+            .frame(width: side, height: goHeight)
+            if landscape, toolsOnRight { Color.clear.frame(width: stripWidth) }
+          }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+          model.side = side
+          #if DEBUG
+            if let until = UserDefaults.standard.string(forKey: "simulateUntil") {
+              model.simulateModelWriting(until: PracticeStep(rawValue: until))
+            } else if UserDefaults.standard.bool(forKey: "simulateWriting") {
+              model.simulateModelWriting()
+            }
+          #endif
+        }
+        .onChange(of: side) { _, newValue in model.side = newValue }
       }
-      // 道具の帯は、書く場所の真下にくっつける（いまの字にだけ効くボタン。D210）。
-      if !landscape { toolBar(vertical: false) }
-      StrokeDots(total: model.strokeTotal, done: model.strokesDone)
-        .frame(height: 48)
       #if DEBUG
         if UserDefaults.standard.bool(forKey: "debugControls") { debugControls }
       #endif
     }
   }
 
-  /// いまの字にだけ効くボタン（どの段階でも「やりなおす」。D154）。書く場所にくっつけて、同じ見た目で並べる（D210）。
+  /// 紙の縁の帯（横向き。縦に並べる）。ペンが先（いつも同じ場所）、そのあとに、いまの段階の道具。
+  private func paperStrip(vertical: Bool, width: CGFloat) -> some View {
+    ToolStrip(vertical: vertical) {
+      if !model.isOnboarding { PenButton(width: width) }
+      stripTools(width: width)
+    }
+    .frame(width: width, alignment: .top)
+  }
+
+  /// 縦向き: 紙の下の段。左に道具、まん中に進むボタン、右にペン。せまいときは、進むボタンを小さくする。
+  private func portraitBar(width: CGFloat) -> some View {
+    HStack(spacing: 12) {
+      ToolStrip(vertical: false) { stripTools(width: 104) }
+      Spacer(minLength: 0)
+      goButton(compact: width < 700)
+      Spacer(minLength: 0)
+      if !model.isOnboarding { PenButton() }
+    }
+  }
+
+  /// 紙に効く道具。②③は「やりなおす」だけ、④は「ひとつ もどす」と「ぜんぶ けす」だけ。
+  /// 書けたあとは「もういっかい」。どれも白地に茶色（色は進むボタンだけ。D218）。
   @ViewBuilder
-  private func toolBar(vertical: Bool) -> some View {
+  private func stripTools(width: CGFloat) -> some View {
     if model.isOnboarding {
-      // はじめての流れは「やりなおす」だけ（終わったらごほうびのあと自動で次へ）。
       if model.finishedRating == nil {
-        ChildToolButton(title: "やりなおす", systemImage: "arrow.counterclockwise") {
+        ToolStripButton(title: "やりなおす", systemImage: "arrow.counterclockwise", width: width) {
           model.retryStep()
         }
-        .frame(minHeight: vertical ? nil : 112)
         .simultaneousGesture(TapGesture().onEnded { model.cancelAutoAdvance() })
       }
-    } else {
-      ToolStrip(vertical: vertical) {
-        if model.finishedRating != nil {
-          ToolStripButton(title: "もういっこ", systemImage: "arrow.counterclockwise") {
-            model.restartCharacter()
-          }
-          // 押してほしいのは、これ1つ（色つき）。
-          ChildToolButton(
-            title: "つぎの もじ", systemImage: "arrow.right.circle.fill", color: Theme.green
-          ) {
-            model.nextCharacter()
-          }
-        } else {
-          ToolStripButton(title: "やりなおす", systemImage: "arrow.counterclockwise") {
-            model.retryStep()
-          }
-          if model.step == .jibunde {
-            // ④ だけに置く（②③は違う画が消えるので置かない。D56）。
-            ToolStripButton(title: "ひとつ もどす", systemImage: "arrow.uturn.backward") {
-              model.undo()
-            }
-            ToolStripButton(title: "ぜんぶ けす", systemImage: "trash") { model.clear() }
-            ChildToolButton(
-              title: "できた！", systemImage: "checkmark.circle.fill", color: Theme.green,
-              highlighted: model.highlightsDone
-            ) { model.judgeNow() }
-          }
-        }
+    } else if model.finishedRating != nil {
+      ToolStripButton(
+        title: "もういっかい", systemImage: "arrow.counterclockwise", width: max(width, 122)
+      ) {
+        model.restartCharacter()
       }
-      // 押したら、次の字へ自動で進むのをやめる（D154）。
-      .simultaneousGesture(TapGesture().onEnded { model.cancelAutoAdvance() })
+    } else if model.step == .nazoru || model.step == .usuku {
+      ToolStripButton(title: "やりなおす", systemImage: "arrow.counterclockwise", width: width) {
+        model.retryStep()
+      }
+    } else if model.step == .jibunde {
+      ToolStripButton(title: "ひとつ もどす", systemImage: "arrow.uturn.backward", width: width) {
+        model.undo()
+      }
+      ToolStripButton(title: "ぜんぶ けす", systemImage: "trash", width: width) { model.clear() }
+    }
+  }
+
+  /// 進むボタン。色がつくのは、これだけ（D218）。書けたあとは「つぎの もじ」がふわふわ動いて待つ。
+  @ViewBuilder
+  private func goButton(compact: Bool) -> some View {
+    if model.isOnboarding {
+      EmptyView()
+    } else if model.finishedRating != nil {
+      GoButton(
+        title: "つぎの もじ", systemImage: "arrow.right.circle.fill", bobbing: true, compact: compact
+      ) {
+        model.nextCharacter()
+      }
+    } else if model.step == .jibunde {
+      GoButton(
+        title: "できた！", systemImage: "checkmark.circle.fill", highlighted: model.highlightsDone,
+        compact: compact
+      ) { model.judgeNow() }
     }
   }
 
@@ -213,53 +237,69 @@ struct WritingCanvasView: View {
     }
   #endif
 
-  /// 判定の結果や、とめ・はね・はらいのヒントは、書く場所の下に重ねる（段を取らない。D210）。
-  @ViewBuilder
-  private var feedbackBadge: some View {
-    if !model.isOnboarding,
-      model.endingHint != nil || (model.finishedRating == nil && model.result != nil)
-    {
-      VStack(spacing: 4) {
-        if let hint = model.endingHint {
-          Label(hint.message, systemImage: "lightbulb.fill")
-            .font(.ui(24, bold: true))
-            .foregroundStyle(Theme.accent)
-        }
-        if model.finishedRating == nil, let result = model.result {
-          ResultBadge(result: result)
-        }
-      }
-      .padding(.horizontal, 20).padding(.vertical, 8)
-      .background(.white.opacity(0.92), in: .rect(cornerRadius: 24))
-      .padding(.bottom, 12)
-      .allowsHitTesting(false)
-    }
+  /// はじめての流れ用の一言（案内役のひとこと。パネルを出さないかわり）。
+  private var statusLine: some View {
+    Text(model.guidance)
+      .font(.ui(32, bold: true))
+      .foregroundStyle(Theme.ink)
+      .frame(maxWidth: .infinity, minHeight: 64)
+      .accessibilityIdentifier("onboardingGuidance")
   }
 
-  /// 判定の結果や、とめ・はね・はらいのヒント（はじめての流れ用の一言の段）。
-  private func statusLine(landscape: Bool) -> some View {
-    HStack(spacing: 16) {
-      // 縦向きは、キャラクターのひとことをここに出す（パネルを1段にするため）。
-      if !landscape, !model.isOnboarding { WritingHelper(model: model, vertical: false) }
-      if model.isOnboarding {
-        // 案内役のひとこと（はじめての流れ。パネルを出さないかわり）。
-        Text(model.guidance)
-          .font(.ui(32, bold: true))
-          .foregroundStyle(Theme.ink)
-          .accessibilityIdentifier("onboardingGuidance")
+  /// 判定の細かい中身（開発用。起動の引数 `-judgeDetail YES` のときだけ。D218）。
+  @ViewBuilder
+  private var judgeDetail: some View {
+    #if DEBUG
+      if UserDefaults.standard.bool(forKey: "judgeDetail"), let result = model.result,
+        !result.issues.isEmpty
+      {
+        Text(result.issues.map(describe).joined(separator: " / "))
+          .font(.caption).foregroundStyle(.secondary)
+          .padding(6)
+          .allowsHitTesting(false)
       }
-      Spacer()
-      if let hint = model.endingHint {
-        Label(hint.message, systemImage: "lightbulb.fill")
-          .font(.ui(24, bold: true))
-          .foregroundStyle(Theme.accent)
+    #endif
+  }
+
+  #if DEBUG
+    private func describe(_ issue: JudgeIssue) -> String {
+      switch issue {
+      case .strokeCount(let expected, let actual): "画数 \(actual)/\(expected)"
+      case .order(let written, let model): "書き順 \(written + 1)→\(model + 1)"
+      case .direction(let model): "\(model + 1)画目の向き"
+      case .mirrored: "鏡の字"
+      case .shape(let model, let distance): "\(model + 1)画目の形 \(Int(distance))"
+      case .deviation(let model, let distance): "\(model + 1)画目のずれ \(Int(distance))"
       }
-      if model.finishedRating == nil, let result = model.result {
-        ResultBadge(result: result)
-      }
-      Spacer()
     }
-    .frame(height: model.isOnboarding ? 64 : landscape ? 44 : 64)
+  #endif
+
+  /// 紙。ごほうびと画の点は、紙の上に重ねる（D218）。
+  private var paper: some View {
+    canvas
+      .overlay(alignment: .bottom) {
+        // 画の点は、枠のない小さな点で、紙の下の縁に。
+        if !model.isOnboarding {
+          StrokeDots(total: model.strokeTotal, done: model.strokesDone)
+            .padding(.bottom, 16).allowsHitTesting(false)
+        }
+      }
+      .overlay(alignment: .topLeading) { judgeDetail }
+      .overlay {
+        if model.showsCelebration, let rating = model.finishedRating {
+          PaperCelebration(
+            rating: rating, apples: model.appleCount, frozenAt: Self.frozenCelebration
+          )
+          .accessibilityIdentifier("celebration")
+        }
+      }
+      .overlay {
+        // はじめての流れだけ、紙をさわると次へ進める（ふだんは「つぎの もじ」で進む）。
+        if model.isOnboarding, model.showsCelebration {
+          Color.clear.contentShape(.rect).onTapGesture { model.dismissCelebration() }
+        }
+      }
+      .animation(Motion.gentle, value: model.showsCelebration)
   }
 
   private var canvas: some View {
@@ -408,52 +448,6 @@ struct WritingCanvasView: View {
     }
   }
 
-}
-
-/// 判定の結果（試作。ほめる演出は M0 で作り込む）。バツ印は使わない（§3.2）。
-private struct ResultBadge: View {
-  var result: JudgeResult
-
-  var body: some View {
-    VStack(alignment: .trailing, spacing: 4) {
-      Text(title).font(.ui(32, bold: true)).foregroundStyle(color)
-      #if DEBUG
-        if !result.issues.isEmpty {
-          Text(result.issues.map(describe).joined(separator: " / "))
-            .font(.caption).foregroundStyle(.secondary)
-        }
-      #endif
-    }
-  }
-
-  private var title: String {
-    switch result.rating {
-    case .hanamaru: "はなまる！"
-    case .nijumaru: "にじゅうまる！"
-    case .maru: "まる！"
-    case nil: "もういちど かいてみよう"
-    }
-  }
-
-  private var color: Color {
-    switch result.rating {
-    case .hanamaru: .pink
-    case .nijumaru: .orange
-    case .maru: .green
-    case nil: .blue
-    }
-  }
-
-  private func describe(_ issue: JudgeIssue) -> String {
-    switch issue {
-    case .strokeCount(let expected, let actual): "画数 \(actual)/\(expected)"
-    case .order(let written, let model): "書き順 \(written + 1)→\(model + 1)"
-    case .direction(let model): "\(model + 1)画目の向き"
-    case .mirrored: "鏡の字"
-    case .shape(let model, let distance): "\(model + 1)画目の形 \(Int(distance))"
-    case .deviation(let model, let distance): "\(model + 1)画目のずれ \(Int(distance))"
-    }
-  }
 }
 
 #Preview {

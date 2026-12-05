@@ -6,9 +6,11 @@ import SwiftUI
 
 /// キャラクターのいえ（いえの なか。§3.1・§3.4・D185・D213）。
 /// 部屋に いえの物が並び、主人公が使う。ステッカーは、かべ・ゆか・かぐ、どこにでも貼れる。
-/// 下の列に、クローゼット・ステッカー・おもちゃばこの入口。題は出さない（上の「いえ」のタブが題になる。D212）。
+/// たんす（クローゼット）とおもちゃばこは、部屋の家具で、押すと開く。下の列は ステッカーだけ（D219）。題は出さない（上の「いえ」のタブが題になる。D212）。
 struct HouseView: View {
   var onCloset: () -> Void
+  /// いま見えているか。見えていないあいだは、絵を止める。
+  var isActive = true
 
   private let store = ProgressStore.shared
   @State private var scene = HouseScene()
@@ -47,68 +49,135 @@ struct HouseView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      GeometryReader { proxy in
-        SpriteView(scene: scene)
-          .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.paper))
-          .softShadow()
-          .onAppear {
-            scene.size = proxy.size
-            #if DEBUG
-              debugSeedTown(store)
-            #endif
-            scene.setCharacter(store.mainCharacter)
-            scene.show(store.board)
-            scene.onStickerPeel = { [store] id in store.removeSticker(id) }
-            scene.setStickers(houseStickers)
-            #if DEBUG
-              // 確かめ用: `-toyBox YES` で、おもちゃばこを開いておく。
-              if UserDefaults.standard.bool(forKey: "toyBox") {
-                ToyBoxPresenter.show(groups: ShelfGroup.house)
-              }
-              // 確かめ用: `-houseStickerTray YES` で、ステッカーの入れ物を開いておく。
-              if UserDefaults.standard.bool(forKey: "houseStickerTray") { stickerMode = true }
-            #endif
-          }
-          .onDisappear { scene.onStickerPeel = nil }
-          .onChange(of: store.placed) { scene.show(store.board) }
-          .onChange(of: store.moves) { scene.show(store.board) }
-          .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
-          .onChange(of: store.stickerEvents) { scene.setStickers(houseStickers) }
-          .onChange(of: stickerMode) { _, on in scene.setStickerMode(on) }
-          .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(StickerTray.space)) } action: {
-            sceneFrame = $0
-          }
-          .accessibilityElement()
-          .accessibilityLabel("いえの なか")
-          .accessibilityValue(Text(verbatim: "\(houseStickers.count)"))
-          .accessibilityIdentifier("houseScene")
-          .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
-            if let last = houseStickers.last { store.removeSticker(last.id) }
-          }
+    // 部屋の絵は画面いっぱい。たんす（クローゼット）とおもちゃばこは、部屋の家具として置き、押すと開く（D219）。
+    GeometryReader { proxy in
+      ZStack(alignment: .bottom) {
+        sceneView(size: proxy.size)
+        furniture(size: proxy.size, safeBottom: proxy.safeAreaInsets.bottom)
+        controls
+          .padding(.horizontal, 32)
+          .padding(.bottom, max(proxy.safeAreaInsets.bottom, 12) + 12)
       }
-      if stickerMode {
-        StickerTray(
-          stickers: looseStickers, hasPlaced: !houseStickers.isEmpty, drag: $drag,
-          onTap: stick, onDrop: drop, onClose: { stickerMode = false })
-      } else {
-        HStack(spacing: 16) {
-          ChildToolButton(title: "クローゼット", systemImage: "hanger", color: Theme.blue) {
-            onCloset()
-          }
-          .accessibilityIdentifier("closetButton")
-          if !store.stickers.isEmpty {
-            StickerButton { stickerMode = true }
-          }
-          Spacer()
-          ToyBoxButton { ToyBoxPresenter.show(groups: ShelfGroup.house) }
-        }
-      }
+      .animation(Motion.gentle, value: stickerMode)
     }
+    .ignoresSafeArea()
     .coordinateSpace(.named(StickerTray.space))
     .overlay { StickerGhost(drag: drag) }
-    .padding(.horizontal, 32)
-    .padding(.top, 8)
-    .padding(.bottom, 24)
+  }
+
+  /// 家具（たんす・おもちゃばこ）。部屋の左右のすみの、床に置く。
+  private func furniture(size: CGSize, safeBottom: CGFloat) -> some View {
+    let side = min(size.height * 0.3, size.width * 0.2)
+    let floorY = size.height * 0.8
+    // 左下のステッカーのボタン（高さ 116pt。下の列の内側）の上に、おもちゃばこの底をおさめる（かさならない）。
+    let stickerTop = size.height - (max(safeBottom, 12) + 12) - 116
+    let chestBottom = min(floorY, stickerTop - 16)
+    return ZStack {
+      FurnitureButton(
+        asset: "part-house-toybox-furniture", label: "おもちゃばこ", identifier: "houseToyBox",
+        side: side * 0.95
+      ) {
+        ToyBoxPresenter.show(groups: ShelfGroup.house)
+      }
+      .position(x: side * 0.5 + 8, y: chestBottom - side * 0.475)
+      FurnitureButton(
+        asset: "part-closet-tansu", label: "クローゼット", identifier: "closetButton",
+        side: side * 1.2
+      ) {
+        onCloset()
+      }
+      .position(x: size.width - side * 0.6 - 8, y: floorY - side * 0.6)
+    }
+    .frame(width: size.width, height: size.height)
+  }
+
+  /// 部屋の絵（SpriteKit）。
+  private func sceneView(size: CGSize) -> some View {
+    SpriteView(scene: scene, isPaused: !isActive)
+      .onAppear {
+        scene.size = size
+        #if DEBUG
+          debugSeedTown(store)
+        #endif
+        scene.setCharacter(store.mainCharacter)
+        scene.show(store.board)
+        scene.onStickerPeel = { [store] id in store.removeSticker(id) }
+        scene.setStickers(houseStickers)
+        #if DEBUG
+          // 確かめ用: `-toyBox YES` で、おもちゃばこを開いておく。
+          if UserDefaults.standard.bool(forKey: "toyBox") {
+            ToyBoxPresenter.show(groups: ShelfGroup.house)
+          }
+          // 確かめ用: `-houseStickerTray YES` で、ステッカーの入れ物を開いておく。
+          if UserDefaults.standard.bool(forKey: "houseStickerTray") { stickerMode = true }
+        #endif
+      }
+      .onDisappear { scene.onStickerPeel = nil }
+      .onChange(of: store.placed) { scene.show(store.board) }
+      .onChange(of: store.moves) { scene.show(store.board) }
+      .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
+      .onChange(of: store.stickerEvents) { scene.setStickers(houseStickers) }
+      .onChange(of: stickerMode) { _, on in scene.setStickerMode(on) }
+      .onGeometryChange(for: CGRect.self) {
+        $0.frame(in: .named(StickerTray.space))
+      } action: {
+        sceneFrame = $0
+      }
+      .accessibilityElement()
+      .accessibilityLabel("いえの なか")
+      .accessibilityValue(Text(verbatim: "\(houseStickers.count)"))
+      .accessibilityIdentifier("houseScene")
+      .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
+        if let last = houseStickers.last { store.removeSticker(last.id) }
+      }
+  }
+
+  /// 下に浮かぶ列。ふだんは ステッカーのボタンだけ。ステッカーを貼るあいだは、入れ物が下からすべって出る。
+  @ViewBuilder private var controls: some View {
+    if stickerMode {
+      StickerTray(
+        stickers: looseStickers, hasPlaced: !houseStickers.isEmpty,
+        ownsAny: !store.stickers.isEmpty, drag: $drag, onTap: stick, onDrop: drop,
+        onClose: { stickerMode = false }
+      )
+      .transition(.stickerTray)
+    } else if !store.stickers.isEmpty {
+      HStack {
+        StickerButton(identifier: "houseStickerButton") { stickerMode = true }
+        Spacer()
+      }
+      .transition(.opacity)
+    }
+  }
+}
+
+/// 部屋に置いた家具。押すと、ぴょんと はねてから開く。
+private struct FurnitureButton: View {
+  var asset: String
+  var label: LocalizedStringKey
+  var identifier: String
+  var side: CGFloat
+  var action: () -> Void
+
+  @State private var hop = false
+
+  var body: some View {
+    Button {
+      // 開く操作はすぐ呼び、はねるのは見た目だけ（遅れて呼ぶと、画面を離れたあとに開いてしまう）。
+      withAnimation(Motion.pop) { hop = true }
+      withAnimation(Motion.pop.delay(0.18)) { hop = false }
+      action()
+    } label: {
+      Image(asset)
+        .resizable()
+        .scaledToFit()
+        .frame(width: side, height: side)
+        .offset(y: hop ? -14 : 0)
+        .frame(minWidth: 104, minHeight: 104)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.childPress)
+    .accessibilityLabel(label)
+    .accessibilityIdentifier(identifier)
   }
 }

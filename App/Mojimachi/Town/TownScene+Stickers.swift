@@ -22,12 +22,12 @@ extension TownScene {
 
   private func point(of sticker: TownSticker) -> CGPoint {
     let half = stickerSide / 2
-    let x = stickerOriginX + CGFloat(sticker.x) * size.height
-    let y = CGFloat(sticker.y) * size.height
-    // まちの外には出さない（まちの広さが変わっても、はしで止める）。
+    let x = stickerOriginX + CGFloat(sticker.x) * viewHeight
+    let y = CGFloat(sticker.y) * viewHeight
+    // まちの外には出さない（まちの広さが変わっても、はしで止める）。見えている高さの中に おさめる。
     return CGPoint(
       x: min(max(x, half), max(worldWidth - half, half)),
-      y: min(max(y, half), max(size.height - half, half)))
+      y: min(max(y, half), max(cameraBottom + viewHeight - half, half)))
   }
 
   /// 画面の点（SpriteView の中の座標）を、ステッカーの位置にする。
@@ -37,8 +37,8 @@ extension TownScene {
   }
 
   private func spot(at point: CGPoint) -> (x: Double, y: Double) {
-    let h = max(size.height, 1)
-    return (Double((point.x - stickerOriginX) / h), Double(min(max(point.y / h, 0), 1)))
+    let h = max(viewHeight, 1)
+    return (Double((point.x - stickerOriginX) / h), Double(min(max(point.y / h, 0), 1 + cameraBottom / h)))
   }
 
   /// 押して貼るときの場所: いま見えている空の、かさならない所（貼ってある数で少しずつ ずらす）。
@@ -46,8 +46,8 @@ extension TownScene {
     let column = CGFloat(index % 5) - 2
     let row = CGFloat((index / 5) % 3)
     let point = CGPoint(
-      x: cameraNode.position.x + column * size.width * 0.16,
-      y: size.height * (0.86 - row * 0.17 - (index % 2 == 0 ? 0 : 0.05)))
+      x: cameraNode.position.x + column * viewWidth * 0.16,
+      y: viewHeight * (0.86 - row * 0.17 - (index % 2 == 0 ? 0 : 0.05)))
     return spot(at: point)
   }
 
@@ -55,7 +55,7 @@ extension TownScene {
   func setStickers(_ list: [TownSticker]) {
     let before = townStickers
     townStickers = list
-    guard layer == .town, let world = childNode(withName: "world") else { return }
+    guard let world = childNode(withName: "world") else { return }
     let ids = Set(list.map(\.id))
     for node in world.children {
       guard let name = node.name, name.hasPrefix(Self.prefix),
@@ -120,7 +120,9 @@ extension TownScene {
       node.removeAction(forKey: "wiggle")
       if on {
         wiggle(node)
-      } else if let id = node.name.flatMap({ UUID(uuidString: String($0.dropFirst(Self.prefix.count))) }) {
+      } else if let id = node.name.flatMap({
+        UUID(uuidString: String($0.dropFirst(Self.prefix.count)))
+      }) {
         node.zRotation = StickerArt.tilt(of: id)
       }
     }
@@ -156,7 +158,10 @@ extension TownScene {
       onStickerPeel?(hit.id)
     } else if !reduceMotion {
       hit.node.run(
-        .sequence([.scale(to: 1.18, duration: 0.1), .scale(to: 0.95, duration: 0.1), .scale(to: 1, duration: 0.1)]))
+        .sequence([
+          .scale(to: 1.18, duration: 0.1), .scale(to: 0.95, duration: 0.1),
+          .scale(to: 1, duration: 0.1),
+        ]))
     }
     return true
   }

@@ -23,26 +23,34 @@ struct ShiritoriView: View {
   var body: some View {
     GeometryReader { proxy in
       let wide = proxy.size.width > 900
+      let portrait = proxy.size.height > proxy.size.width
+      // 縦向きは、キャラクターを大きくする。
+      let heroSize: CGFloat = portrait ? (wide ? 320 : 250) : (wide ? 240 : 190)
       ScrollView {
         VStack(spacing: 28) {
           HStack(alignment: .center, spacing: 8) {
-            MainCharacterArt(character: character, size: wide ? 240 : 190, pose: pose)
+            MainCharacterArt(character: character, size: heroSize, pose: pose)
             speech
           }
-          .frame(maxWidth: .infinity)
-          // 左上の「←」（ContentView が重ねる）をよける。
+          // 吹き出しの言葉や有る無しが変わっても、下の候補やボタンが動かないよう、高さを固定する。
+          .frame(height: heroSize)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          // 左上の「←」（ContentView が重ねる）の右に、キャラクターを置く。吹き出しはキャラクターから。
           .padding(.leading, BackButton.slot)
+          // 縦向きで下が空かないよう、番の板は あいだの まん中に、つながりは下に置く。
+          Spacer(minLength: 0)
           if round.isOver {
             endPanel
           } else {
             turnPanel(width: proxy.size.width)
           }
-          progress
+          Spacer(minLength: 0)
+          chain
         }
         .padding(.horizontal, 32)
         .padding(.top, 8)
         .padding(.bottom, 32)
-        .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+        .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .top)
       }
     }
     .overlay { if round.outcome == .characterGaveUp { WinConfetti() } }
@@ -116,7 +124,7 @@ struct ShiritoriView: View {
 
   /// 子どもの番: 3枚の候補。
   private func turnPanel(width: CGFloat) -> some View {
-    let cardWidth = min(250, (width - 64 - 40) / 3)
+    let cardWidth = min(340, (width - 64 - 40) / 3)
     return VStack(spacing: 20) {
       Text(VoiceLine.shiritoriYourTurn.text)
         .font(.ui(34, bold: true))
@@ -127,7 +135,6 @@ struct ShiritoriView: View {
           ShiritoriCard(word: card, width: cardWidth) { pick(card) }
         }
       }
-      history
     }
   }
 
@@ -144,7 +151,6 @@ struct ShiritoriView: View {
         Text(VoiceLine.shiritoriWin.text)
           .font(.ui(48, bold: true)).foregroundStyle(Theme.ink)
       }
-      history
       Button {
         store.send(.newRound)
       } label: {
@@ -156,47 +162,41 @@ struct ShiritoriView: View {
     }
   }
 
-  /// ここまでのことば（絵と字を つないで並べる）。
+  /// ここまでのつながり。ことばが書けるたびに、絵が1つずつ足されて、鎖のように伸びる（D220。星はやめた）。
   @ViewBuilder
-  private var history: some View {
-    if round.turns.count > 1 || round.isOver {
+  private var chain: some View {
+    if !round.turns.isEmpty {
       let words = round.turns.map(\.word)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           ForEach(Array(round.turns.enumerated()), id: \.offset) { index, turn in
             if index > 0 {
-              Image(systemName: "arrow.right").font(.system(size: 20, weight: .bold))
+              Image(systemName: "link").font(.system(size: 22, weight: .bold))
                 .foregroundStyle(Theme.inkSoft)
+                .transition(.scale.combined(with: .opacity))
             }
             VStack(spacing: 2) {
               Image(WordArt.assetName(for: turn.word)).resizable().scaledToFit()
-                .frame(width: 56, height: 56)
-              Text(turn.word).font(.learning(22)).foregroundStyle(Theme.ink)
+                .frame(width: 84, height: 84)
+              Text(turn.word).font(.learning(24)).foregroundStyle(Theme.ink)
             }
-            .padding(8)
+            .padding(10)
             .background(
-              turn.speaker == .child ? Theme.yellow.opacity(0.35) : Color.white.opacity(0.7),
-              in: .rect(cornerRadius: 16))
+              PlaceStyle.color(forWord: turn.word).opacity(turn.speaker == .child ? 1 : 0.55),
+              in: .rect(cornerRadius: Theme.Radius.small)
+            )
+            .transition(.scale.combined(with: .opacity))
           }
         }
         .padding(.horizontal, 4)
+        .padding(.vertical, 6)
+        .animation(Motion.pop, value: round.turns.count)
       }
+      .scrollClipDisabled()
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(words.joined(separator: "、"))
       .accessibilityIdentifier("shiritoriHistory")
     }
-  }
-
-  /// 子どもが書いたことばの数を、星で（5つまで。数字は出さない。D70）。
-  private var progress: some View {
-    HStack(spacing: 8) {
-      ForEach(0..<ShiritoriRound.childWordLimit, id: \.self) { index in
-        Image(systemName: index < round.childWordCount ? "star.fill" : "star")
-          .font(.system(size: 36))
-          .foregroundStyle(index < round.childWordCount ? Theme.yellow : Color.gray.opacity(0.4))
-      }
-    }
-    .accessibilityHidden(true)
   }
 
   // MARK: - 動き
@@ -244,30 +244,29 @@ private struct ShiritoriCard: View {
         Image(WordArt.assetName(for: word.text)).resizable().scaledToFit()
           .padding(.horizontal, 10)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .opacity(word.isLocked ? 0 : 1)
-          .overlay {
-            if word.isLocked {
-              Image(WordArt.assetName(for: word.text)).renderingMode(.template)
-                .resizable().scaledToFit().foregroundStyle(.gray.opacity(0.35))
-                .padding(.horizontal, 10)
-                .overlay { Image(systemName: "lock.fill").font(.system(size: 44)).foregroundStyle(.white) }
-            }
-          }
+          .saturation(word.isLocked ? 0.45 : 1)
+          .opacity(word.isLocked ? 0.62 : 1)
           .accessibilityHidden(true)
-        Text(word.isLocked ? "？" : word.text)
-          .font(.learning(40))
-          .foregroundStyle(Theme.ink)
-          .lineLimit(1)
-          .minimumScaleFactor(0.5)
-          .padding(.horizontal, 14)
-          .frame(minHeight: 60)
-          .background(.white.opacity(0.9), in: .capsule)
-          .padding(.horizontal, 10)
-          .padding(.bottom, 14)
+        Group {
+          if word.isLocked {
+            SleepingMark(size: 36)
+          } else {
+            Text(word.text)
+              .font(.learning(40))
+              .foregroundStyle(Theme.ink)
+              .lineLimit(1)
+              .minimumScaleFactor(0.5)
+          }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 60)
+        .background(.white.opacity(0.9), in: .capsule)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 14)
       }
       .padding(.top, 14)
       .frame(width: width, height: width * 1.05)
-      .background(Theme.yellow.opacity(0.28), in: .rect(cornerRadius: Theme.Radius.card))
+      .background(PlaceStyle.color(forWord: word.text), in: .rect(cornerRadius: Theme.Radius.card))
       .overlay {
         RoundedRectangle(cornerRadius: Theme.Radius.card).stroke(.white.opacity(0.8), lineWidth: 5)
       }

@@ -7,9 +7,10 @@ struct StickerDrag: Equatable {
   var location: CGPoint
 }
 
-/// ステッカーの入れ物（§3.3・D54）。まだ貼っていないステッカーが並ぶ。
+/// ステッカーの入れ物（§3.3・D54・D219）。まだ貼っていないステッカーが、横に並ぶ（多いときは横にすべらせる）。
 /// 引っぱって貼る。押すだけでも貼れる（引っぱるのが むずかしい子のため）。
 /// 貼る先は、まちか ずかんの表紙。どこに貼るかは、呼ぶ側が `onDrop` で決める。
+/// 出入りは、下からすべる（呼ぶ側が `.transition(.stickerTray)` を付けて、`Motion.gentle` で動かす）。
 /// 子どもの画面なので、数字・エラー・価格は出さない（D3・D117）。
 struct StickerTray: View {
   /// 指の場所を はかる座標の名前。貼る先を含む いちばん外の View に付ける。
@@ -17,68 +18,71 @@ struct StickerTray: View {
 
   /// まだ貼っていないステッカー。
   var stickers: [OwnedSticker]
-  /// 貼ってあるステッカーがあるか（はがし方の案内を出す）。
+  /// この場所に貼ってあるステッカーがあるか（はがし方の案内を出す）。
   var hasPlaced: Bool
+  /// ステッカーを1枚でも持っているか（ほかの場所に貼ってある分もふくむ）。nil なら、貼ってあるかだけで決める。
+  var ownsAny: Bool?
   @Binding var drag: StickerDrag?
   var onTap: (OwnedSticker) -> Void
   var onDrop: (OwnedSticker, CGPoint) -> Void
   var onClose: () -> Void
 
-  @State private var page = 0
+  init(
+    stickers: [OwnedSticker], hasPlaced: Bool, ownsAny: Bool? = nil,
+    drag: Binding<StickerDrag?>, onTap: @escaping (OwnedSticker) -> Void,
+    onDrop: @escaping (OwnedSticker, CGPoint) -> Void, onClose: @escaping () -> Void
+  ) {
+    self.stickers = stickers
+    self.hasPlaced = hasPlaced
+    self.ownsAny = ownsAny
+    _drag = drag
+    self.onTap = onTap
+    self.onDrop = onDrop
+    self.onClose = onClose
+  }
+
   private let cell = StickerArt.minimumTarget
+  /// 指が いま ついているか。取り消されたとき（システムの横取りなど）は自動で false に戻るので、引っぱりの表示も消す。
+  @GestureState private var touching = false
+
+  /// からのときの言葉。持っているかどうかで決める。
+  private var emptyMessage: LocalizedStringKey {
+    if hasPlaced { return "はった ステッカーを おすと、はがせるよ" }
+    if ownsAny ?? false { return "ぜんぶ はってあるよ" }
+    return "ステッカーは まだ ないよ"
+  }
 
   var body: some View {
     HStack(spacing: 12) {
       ChildToolButton(title: "できた", systemImage: "checkmark", color: Theme.green) { onClose() }
         .accessibilityIdentifier("stickerTrayClose")
-      GeometryReader { proxy in
-        let perPage = max(Int((proxy.size.width - (needsPaging(proxy.size.width) ? 116 : 0)) / (cell + 8)), 1)
-        let pages = max((stickers.count + perPage - 1) / perPage, 1)
-        let current = min(page, pages - 1)
-        let shown = Array(stickers.dropFirst(current * perPage).prefix(perPage))
-        HStack(spacing: 8) {
-          if stickers.isEmpty {
-            Text(
-              hasPlaced
-                ? LocalizedStringKey("はった ステッカーを おすと、はがせるよ")
-                : LocalizedStringKey("ステッカーは まだ ないよ"))
-              .font(.ui(24, bold: true))
-              .foregroundStyle(Theme.inkSoft)
-              .frame(maxWidth: .infinity)
-              .accessibilityIdentifier("stickerTrayEmpty")
-          } else {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { index, sticker in
-              item(sticker, index: current * perPage + index)
-            }
-            Spacer(minLength: 0)
-            if pages > 1 {
-              Button {
-                page = (current + 1) % pages
-              } label: {
-                Image(systemName: "chevron.right.circle.fill")
-                  .font(.system(size: 56, weight: .bold))
-                  .foregroundStyle(Theme.accent)
-                  .frame(width: cell, height: cell)
-              }
-              .buttonStyle(.childPress)
-              .accessibilityLabel("つぎの ステッカー")
-              .accessibilityIdentifier("stickerTrayNext")
+      if stickers.isEmpty {
+        Text(emptyMessage)
+          .font(.ui(24, bold: true))
+          .foregroundStyle(Theme.ink.opacity(0.7))
+          .frame(maxWidth: .infinity)
+          .accessibilityIdentifier("stickerTrayEmpty")
+      } else {
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 8) {
+            ForEach(Array(stickers.enumerated()), id: \.element.id) { index, sticker in
+              item(sticker, index: index)
             }
           }
+          .padding(.horizontal, 4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scrollDisabled(drag != nil)
+        .scrollClipDisabled()
+        .frame(maxWidth: .infinity)
       }
     }
     .padding(.horizontal, 12)
     .frame(height: cell + 20)
-    .background(.white.opacity(0.92), in: .rect(cornerRadius: Theme.Radius.card))
-    .softShadow()
+    .glassEffect(.regular.tint(.white.opacity(0.6)), in: .rect(cornerRadius: Theme.Radius.medium))
+    // 入れ物を閉じたら、引っぱりの途中でも表示を消す。
+    .onDisappear { drag = nil }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("stickerTray")
-  }
-
-  private func needsPaging(_ width: CGFloat) -> Bool {
-    CGFloat(stickers.count) * (cell + 8) > width
   }
 
   private func item(_ sticker: OwnedSticker, index: Int) -> some View {
@@ -89,30 +93,45 @@ struct StickerTray: View {
       .frame(width: cell, height: cell)
       .contentShape(.rect)
       .opacity(drag?.sticker.id == sticker.id ? 0 : 1)
-      .gesture(
+      // 横にすべらせるのと両立するよう、上下に引っぱったときだけ、指についてくる。
+      .simultaneousGesture(
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
+          .updating($touching) { _, state, _ in state = true }
           .onChanged { value in
-            // 少し動かしてから、指についてくる（押しただけのときは動かさない）。
-            if hypot(value.translation.width, value.translation.height) > 10 || drag != nil {
+            let dx = value.translation.width
+            let dy = value.translation.height
+            if drag != nil || (dy < -24 && abs(dy) > abs(dx) * 0.35) {
               drag = StickerDrag(sticker: sticker, location: value.location)
             }
           }
           .onEnded { value in
             let moved = drag != nil
+            let travelled = hypot(value.translation.width, value.translation.height)
             drag = nil
             if moved {
               onDrop(sticker, value.location)
-            } else {
+            } else if travelled < 10 {
               onTap(sticker)
             }
           }
       )
+      .onChange(of: touching) { _, now in
+        if !now { drag = nil }
+      }
+      .onDisappear { drag = nil }
       .accessibilityElement()
       .accessibilityLabel("ステッカー、\(StickerArt.name(sticker.sticker))")
       .accessibilityHint("おすと はれる")
       .accessibilityAddTraits(.isButton)
       .accessibilityAction { onTap(sticker) }
       .accessibilityIdentifier("stickerTrayItem-\(index)")
+  }
+}
+
+extension AnyTransition {
+  /// ステッカーの入れ物が、下からすべって出入りする（D219）。
+  static var stickerTray: AnyTransition {
+    Motion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity)
   }
 }
 
@@ -135,8 +154,10 @@ struct StickerGhost: View {
   }
 }
 
-/// ステッカーの入れ物を開くボタン（押せる部分は 104pt 角より大きい。D101）。
+/// ステッカーの入れ物を開くボタン（押せる部分は 104pt 角より大きい。D101）。絵の上に浮かぶガラスの丸い四角。
 struct StickerButton: View {
+  /// 画面の部品としての名前。まちといえは両方 持ったままなので、別の名前にする。
+  var identifier = "stickerButton"
   var action: () -> Void
 
   var body: some View {
@@ -147,16 +168,18 @@ struct StickerButton: View {
         Image(StickerArt.assetName("hoshi"))
           .resizable()
           .scaledToFit()
-          .frame(width: 76, height: 72)
+          .frame(width: 70, height: 66)
         Text("ステッカー").font(.ui(20, bold: true)).foregroundStyle(Theme.ink)
           .lineLimit(1).minimumScaleFactor(0.7)
       }
-      .frame(width: 116, height: 116)
-      .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
-      .softShadow()
+      .frame(width: 124, height: 116)
+      .glassEffect(
+        .regular.tint(.white.opacity(0.6)), in: .rect(cornerRadius: Theme.Radius.medium)
+      )
+      .contentShape(.rect)
     }
     .buttonStyle(.childPress)
     .accessibilityLabel("ステッカー")
-    .accessibilityIdentifier("stickerButton")
+    .accessibilityIdentifier(identifier)
   }
 }

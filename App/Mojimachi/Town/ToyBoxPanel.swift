@@ -82,10 +82,12 @@ struct ToyBoxButton: View {
       Image("part-omochabako")
         .resizable()
         .scaledToFit()
-        .frame(width: 96, height: 96)
+        .frame(width: 84, height: 84)
         .frame(width: 116, height: 116)
-        .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
-        .softShadow()
+        .glassEffect(
+          .regular.tint(.white.opacity(0.6)), in: .rect(cornerRadius: Theme.Radius.medium)
+        )
+        .contentShape(.rect)
     }
     .buttonStyle(.childPress)
     .accessibilityLabel("おもちゃばこ")

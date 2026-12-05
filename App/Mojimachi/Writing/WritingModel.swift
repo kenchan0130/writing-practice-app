@@ -72,12 +72,7 @@ final class WritingModel {
   private(set) var appleCount = 0
   /// 1字書けたあとのごほうびの演出を出しているか（D152）。
   private(set) var showsCelebration = false
-  /// 次の字へ自動で進むまでの秒数（D154）。
-  static let autoAdvanceSeconds = 1.5
   private var replayTask: Task<Void, Never>?
-  /// 終わり方のヒントを出したときに、読めるよう足して待つ秒数（D192）。
-  static let endingHintExtraSeconds = 1.5
-  private var advanceTask: Task<Void, Never>?
   private var onboardingFinishTask: Task<Void, Never>?
   /// 判定のおまかせ設定（保護者用の画面と共通。D22）。
   var preset: JudgePreset {
@@ -240,7 +235,10 @@ final class WritingModel {
     if let feedback = wrongFeedback, finishedRating == nil {
       return Self.message(for: feedback.kind)
     }
-    if finishedRating != nil { return "じょうずに かけたね！" }
+    if finishedRating != nil {
+      // 終わり方のヒントも、キャラクターの吹き出しに入れる（言葉は1か所。D218）。
+      return endingHint?.message ?? "じょうずに かけたね！"
+    }
     if hintStroke != nil { return "ここから かいてみよう" }
     switch step {
     case .miru: return "よく みてね"
@@ -285,10 +283,9 @@ final class WritingModel {
     apply(flow?.handle(.restartStep) ?? [])
   }
 
-  /// 自動で次の字へ進むのをやめる（子どもがボタンやごほうびに触ったとき。D154）。
+  /// はじめての流れの、次の画面へ進む予定をやめる（子どもがボタンやごほうびに触ったとき。D154）。
+  /// ふだんの練習は、書けたあと自動では進まない（D218）。
   func cancelAutoAdvance() {
-    advanceTask?.cancel()
-    advanceTask = nil
     onboardingFinishTask?.cancel()
     onboardingFinishTask = nil
   }
@@ -318,25 +315,17 @@ final class WritingModel {
     finish()
   }
 
-  private func scheduleAutoAdvance(extra: Double = 0) {
+  private func scheduleOnboardingAdvance() {
     cancelAutoAdvance()
     #if DEBUG
       // 確かめ用: `-freezeCelebration YES` で、ごほうびの画面を止めたままにする。
       if UserDefaults.standard.bool(forKey: "freezeCelebration") { return }
     #endif
-    if isOnboarding {
-      // 最初の1字は、ごほうびを見せたあと次の画面へ（くり返さない）。
-      onboardingFinishTask = Task { [weak self] in
-        try? await Task.sleep(for: .seconds(Self.onboardingAdvanceSeconds))
-        guard !Task.isCancelled else { return }
-        self?.finishOnboardingLetter()
-      }
-      return
-    }
-    advanceTask = Task { [weak self] in
-      try? await Task.sleep(for: .seconds(Self.autoAdvanceSeconds + extra))
-      guard !Task.isCancelled, let self else { return }
-      self.nextCharacter()
+    // 最初の1字は、ごほうびを見せたあと次の画面へ（くり返さない）。
+    onboardingFinishTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(Self.onboardingAdvanceSeconds))
+      guard !Task.isCancelled else { return }
+      self?.finishOnboardingLetter()
     }
   }
 
@@ -519,7 +508,8 @@ final class WritingModel {
           // はなまるは下げず、自動で進むのも止めない（読めるよう少し長く待つ。D192）。
           if store.showsEndingHints { endingHint = mismatch }
         }
-        scheduleAutoAdvance(extra: endingHint == nil ? 0 : Self.endingHintExtraSeconds)
+        // 書けたあとは、自動で次の字へ進まない。子どもが自分の字を見て、「つぎの もじ」を押す（D218）。
+        if isOnboarding { scheduleOnboardingAdvance() }
       }
     }
   }

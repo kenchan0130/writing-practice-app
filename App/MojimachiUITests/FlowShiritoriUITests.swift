@@ -13,7 +13,7 @@ final class FlowShiritoriUITests: MojimachiUITestCase {
 
   @MainActor func testShiritoriOneTurn() {
     tap(button("ことば"), "ホームの ことば")
-    tap(button("しりとり"), "まちの地図の しりとり")
+    tap(revealButton("しりとり"), "まちの地図の しりとり")
     let board = app.descendants(matching: .any)["shiritoriBoard"].firstMatch
     XCTAssertTrue(board.waitForExistence(timeout: 10), "しりとりの画面が出ない")
     let characterWord = app.descendants(matching: .any)["shiritoriCharacterWord"].firstMatch

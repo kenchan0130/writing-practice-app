@@ -11,6 +11,7 @@ struct WordWritingView: View {
   @State private var transformFinished = false
   /// 変身の場面を作ったときの大きさ。画面の大きさが決まる前に作った場面は、物が枠からはみ出るので、大きさが変わったら作り直す。
   @State private var transformSize: CGSize = .zero
+  @State private var hop: CGFloat = 0
   /// 置いたあとに見せる画面へ行く（服はクローゼット、ほかはまち。D101）。
   var onShowPlaced: (WordKind) -> Void = { _ in }
   /// ことばを選ばせず、決めたことばだけを書く（はじめての流れ。D23）。
@@ -41,46 +42,30 @@ struct WordWritingView: View {
   var body: some View {
     GeometryReader { outer in
       let landscape = outer.size.width > outer.size.height
+      // 左の列と帯の幅は、画面の幅の割合で決める（D218）。
+      let panelWidth = outer.size.width * 0.3
+      let stripWidth = max(122, outer.size.width * 0.09)
       Group {
         if landscape {
-          // 横向き: 左に、ことばと物と声のボタン。真ん中に書く場所。右にボタン（D210）。
+          // 横向き: 左に、ことばの字・色づく絵・キャラクターときく・みる。まん中に書く場所。
+          // 右に、紙に効く帯。紙の下のまん中に進むボタン（D218）。
           HStack(alignment: .top, spacing: 24) {
-            ScrollView(.vertical, showsIndicators: false) {
-              VStack(spacing: 16) {
-                letters(size: 56)
-                if !model.wordDone { restartButton }
-                silhouette(size: 140)
-                actions(withPen: true)
-              }
-              .padding(.top, 116)
-            }
-            .frame(width: 372)
-            VStack(spacing: 12) {
-              canvasArea
-              dots
-            }
-            buttons(vertical: true)
+            leftColumn(width: panelWidth)
+            paperBlock(landscape: true, stripWidth: stripWidth)
           }
         } else {
-          // 縦向き: 1段目は「←」と同じ段に、ことば（いまの字が光る）と物。
-          // 2段目は声と「みる」。あとは、書く場所をできるだけ大きく（D210）。
-          VStack(spacing: 12) {
+          // 縦向き: 1段目は「←」と同じ段に、ことばの字（いまの字が光る）と ↺ と絵。
+          // 2段目はキャラクターときく・みる。あとは、書く場所をできるだけ大きく（D218）。
+          VStack(spacing: 8) {
             HStack(spacing: 12) {
-              letters(size: 60)
-              // ことば全部に効くので、ことばの字のそばに、控えめな縁だけで置く（D210）。
+              letters(size: 56)
               if !model.wordDone { restartButton }
-              silhouette(size: 104)
+              if !model.wordDone { silhouette(size: 96) }
             }
             .padding(.leading, WritingCanvasView.backSlot)
             .frame(height: 104)
-            HStack(spacing: 12) {
-              actions()
-              Spacer(minLength: 0)
-              PenButton()
-            }
-            canvasArea
-            buttons(vertical: false)
-            dots
+            helperRow(vertical: false, width: outer.size.width - 64)
+            paperBlock(landscape: false, stripWidth: stripWidth)
           }
         }
       }
@@ -90,7 +75,8 @@ struct WordWritingView: View {
     }
     .defersSystemGestures(on: .all)
     // 字幕は、「←」の段と声の段をおおわないよう、書く場所の上に出す（D210）。ことばが画面に出ているので、同じ字幕は出さない（D216）。
-    .overlay { CaptionBubble(onScreen: [model.word], top: 150) }
+    // 声の字幕は、キャラクターの吹き出しに入れる（ここには出さない。D216）。
+    .overlay { CaptionBubble(inCharacter: true) }
     .onAppear {
       // ことばを1回だけ言う。あとは、声のボタンを押したときだけ（D209）。
       model.announceWord()
@@ -114,60 +100,221 @@ struct WordWritingView: View {
     }
   }
 
-  /// 書く場所と、字ごとのごほうび・変身。
-  private var canvasArea: some View {
-    ZStack {
-      GeometryReader { proxy in
-        let side =
-          min(proxy.size.width, proxy.size.height) * (ProgressStore.shared.largeGrid ? 1 : 0.98)
-        canvas
-          .frame(width: side, height: side)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .onAppear {
-            model.side = side
-            #if DEBUG
-              if UserDefaults.standard.bool(forKey: "simulateWord") { model.simulateWriting() }
-            #endif
+  /// 横向きの左の列: ことばの字（大きく）と ↺ → 色づく絵（大きく）→ キャラクターときく・みる（D218）。
+  private func leftColumn(width: CGFloat) -> some View {
+    VStack(spacing: 16) {
+      HStack(spacing: 8) {
+        letters(size: 56)
+        if !model.wordDone { restartButton }
+      }
+      if !model.wordDone {
+        silhouette(size: min(width - 24, 300))
+          .frame(maxWidth: .infinity)
+      }
+      Spacer(minLength: 12)
+      helperRow(vertical: true, width: width)
+    }
+    .frame(width: width)
+    // 左上の「←」（ContentView が重ねる）の下から始める（D210）。
+    .padding(.top, 116)
+  }
+
+  /// キャラクターと、ひとこと・きく・みる（白地に茶色。D218）。ことばが書けたら、2回跳ねる。
+  /// ひとことは、キャラクターの吹き出し1か所（声の字幕も、まちがいの知らせも ここ。D216）。
+  /// 場所を決めて取っておくので、言葉が変わってもボタンは動かない。
+  private func helperRow(vertical: Bool, width: CGFloat) -> some View {
+    Group {
+      if vertical {
+        VStack(spacing: 12) {
+          bubble(vertical: true, width: width)
+          HStack(spacing: 12) {
+            mascot
+            Spacer(minLength: 0)
+            actions
           }
-          .onChange(of: side) { _, newValue in model.side = newValue }
+        }
+      } else {
+        HStack(spacing: 12) {
+          mascot
+          bubble(vertical: false, width: width)
+          actions
+        }
       }
-      if model.wordDone {
-        transformView
-      }
-      if let rating = model.charPraise, !model.wordDone {
-        SmallPraise(rating: rating)
+    }
+    .onChange(of: model.wordDone) { _, now in
+      guard now, !Motion.reduced else { return }
+      Task {
+        for height in [-30.0, -18.0] {
+          withAnimation(.easeOut(duration: 0.16)) { hop = height }
+          try? await Task.sleep(for: .seconds(0.16))
+          withAnimation(.easeIn(duration: 0.16)) { hop = 0 }
+          try? await Task.sleep(for: .seconds(0.2))
+        }
       }
     }
   }
 
-  private var dots: some View {
-    StrokeDots(
-      total: model.currentCharacter?.strokes.count ?? 0, done: model.completedStrokes
+  private var mascot: some View {
+    MainCharacterArt(
+      character: ProgressStore.shared.mainCharacter, size: 88,
+      pose: model.wordDone ? .happy : .normal
     )
-    .frame(height: 48)
-    .opacity(model.wordDone ? 0 : 1)
+    .offset(y: hop)
+  }
+
+  /// キャラクターのひとこと。声の字幕が出ているあいだは、字幕の文に入れ替わる。合わなかったときは、やさしいひとこと。
+  private var line: String {
+    if let caption = VoicePlayer.shared.caption { return caption }
+    if model.wordDone { return "じょうずに かけたね！" }
+    if model.missResult != nil { return WritingModel.message(for: .shape) }
+    switch model.mode {
+    case .nazoru: return "ここから かいてみよう"
+    case .usuku: return "おもいだして かいてみよう"
+    default: return "じぶんで かいてみよう"
+    }
+  }
+
+  private func bubble(vertical: Bool, width: CGFloat) -> some View {
+    SpeechBubble(
+      tail: vertical ? .down : .left, tailOffset: vertical ? -(width / 2 - 84) : 0,
+      tilt: vertical ? -1.5 : 0, popKey: line,
+      horizontalPadding: 20, verticalPadding: 12
+    ) {
+      Text(line).font(.ui(vertical ? 22 : 24, bold: true))
+        .lineLimit(2).minimumScaleFactor(0.7)
+    }
+    .frame(
+      maxWidth: vertical ? width : .infinity, minHeight: vertical ? 132 : 104,
+      maxHeight: vertical ? 132 : 104, alignment: vertical ? .bottom : .leading)
+  }
+
+  /// 書く場所と、紙の縁の帯、紙の下のまん中の進むボタン。字ごとのごほうび・変身は紙の上に（D218）。
+  private func paperBlock(landscape: Bool, stripWidth: CGFloat) -> some View {
+    let goHeight: CGFloat = 104
+    return GeometryReader { proxy in
+      let reserved = landscape ? stripWidth + 12 : 0
+      let side =
+        min(proxy.size.width - reserved, proxy.size.height - goHeight - 12)
+        * (ProgressStore.shared.largeGrid ? 1 : 0.98)
+      VStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
+          paperArea(side: side)
+          if landscape { paperStrip(width: stripWidth).frame(width: stripWidth, alignment: .top) }
+        }
+        HStack(spacing: 12) {
+          Group {
+            if landscape {
+              goButtons(compact: false)
+            } else {
+              portraitBar(compact: side < 700)
+            }
+          }
+          .frame(width: side, height: goHeight)
+          if landscape { Color.clear.frame(width: stripWidth) }
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .onAppear {
+        model.side = side
+        #if DEBUG
+          if UserDefaults.standard.bool(forKey: "simulateWord") { model.simulateWriting() }
+        #endif
+      }
+      .onChange(of: side) { _, newValue in model.side = newValue }
+    }
+  }
+
+  /// 紙と、字ごとのごほうび・変身（紙と同じ大きさ）。
+  private func paperArea(side: CGFloat) -> some View {
+    ZStack {
+      canvas
+        .overlay(alignment: .bottom) {
+          StrokeDots(
+            total: model.currentCharacter?.strokes.count ?? 0, done: model.completedStrokes
+          )
+          .padding(.bottom, 16).allowsHitTesting(false)
+          .opacity(model.wordDone ? 0 : 1)
+        }
+        .overlay {
+          if let rating = model.charPraise, !model.wordDone {
+            PaperCelebration(rating: rating, compact: true)
+          }
+        }
+      if model.wordDone { transformBoard(side: side) }
+    }
+    .frame(width: side, height: side)
   }
 
   /// 「きく」（ことばをもう一度言う）と「みる」（いまの字の書き順を見せる）。D209・D211。
-  private func actions(withPen: Bool = false) -> some View {
+  private var actions: some View {
     HStack(spacing: 12) {
-      SquareActionButton(symbol: "speaker.wave.3.fill", title: "きく", color: Theme.blue) {
+      SquareActionButton(symbol: "speaker.wave.3.fill", title: "きく") {
         model.announceWord()
       }
       .accessibilityIdentifier("speakButton")
       if !model.wordDone {
-        SquareActionButton(symbol: "eye.fill", title: "みる", color: Theme.green) {
+        SquareActionButton(symbol: "eye.fill", title: "みる") {
           model.watch()
         }
         .accessibilityIdentifier("watchButton")
       }
-      if withPen { PenButton() }
     }
   }
 
+  /// ことば全部のやりなおし。ことばの字のそばの、小さな ↺（D218）。
   private var restartButton: some View {
-    ToolStripButton(title: "ことばを やりなおす", systemImage: "arrow.counterclockwise", outline: true) {
+    Button {
       model.restartWord()
+    } label: {
+      Image(systemName: "arrow.counterclockwise")
+        .font(.system(size: 26, weight: .bold))
+        .foregroundStyle(Theme.ink)
+        .frame(width: 60, height: 60)
+        .background(.white, in: .circle)
+        .softShadow()
+        .frame(width: 104, height: 104)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.childPress)
+    .accessibilityLabel("ことばを やりなおす")
+    .accessibilityIdentifier("restartWord")
+  }
+
+  /// 紙の縁の帯（横向き）。ペンが先、そのあとに、いまの字に効く道具。
+  private func paperStrip(width: CGFloat) -> some View {
+    ToolStrip(vertical: true) {
+      PenButton(width: width)
+      stripTools(width: width)
+    }
+  }
+
+  /// 縦向き: 紙の下の段。左に道具、まん中に進むボタン、右にペン。せまいときは、進むボタンを小さくする。
+  private func portraitBar(compact: Bool) -> some View {
+    HStack(spacing: 12) {
+      ToolStrip(vertical: false) { stripTools(width: 104) }
+      Spacer(minLength: 0)
+      goButtons(compact: compact)
+      Spacer(minLength: 0)
+      PenButton()
+    }
+  }
+
+  /// ②③は「やりなおす」だけ、④は「ひとつ もどす」と「ぜんぶ けす」だけ（D154・D191・D218）。
+  @ViewBuilder
+  private func stripTools(width: CGFloat) -> some View {
+    if !model.wordDone {
+      if model.mode == .jibunde {
+        ToolStripButton(title: "ひとつ もどす", systemImage: "arrow.uturn.backward", width: width) {
+          model.undo()
+        }
+        ToolStripButton(title: "ぜんぶ けす", systemImage: "trash", width: width) {
+          model.clearLetter()
+        }
+      } else {
+        ToolStripButton(title: "やりなおす", systemImage: "arrow.counterclockwise", width: width) {
+          model.clearLetter()
+        }
+      }
     }
   }
 
@@ -228,6 +375,10 @@ struct WordWritingView: View {
           }
         }
         for stroke in model.strokes { CanvasDrawing.ink(stroke, in: &context) }
+        // 字が書けたあと、はなまるを重ねるあいだは、その字を紙に残す（D218）。
+        if !model.wordDone {
+          for stroke in model.praisedStrokes { CanvasDrawing.ink(stroke, in: &context) }
+        }
         CanvasDrawing.ink(model.recorder.current, in: &context)
         // 「みる」: どのステップでも、書き順のアニメーションをもう一度見せる（D211）。
         if let start = model.watchStart, let character = model.currentCharacter {
@@ -275,15 +426,17 @@ struct WordWritingView: View {
     .accessibilityLabel("もじを かく ばしょ")
   }
 
-  /// 変身（SpriteKit。D110）。子どもが書いた字の線を、ことばの字の並びに置いて使う。
-  private var transformView: some View {
-    GeometryReader { proxy in
-      SpriteView(
-        scene: scene(for: proxy.size), options: [.allowsTransparency]
+  /// 変身（SpriteKit。D110）。紙と同じ大きさ・同じ角で、紙の上に重ねる。点線の補助線は隠す（D218）。
+  private func transformBoard(side: CGFloat) -> some View {
+    SpriteView(scene: scene(for: CGSize(width: side, height: side)), options: [.allowsTransparency])
+      .frame(width: side, height: side)
+      .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.paper))
+      .clipShape(.rect(cornerRadius: Theme.Radius.paper))
+      .overlay(
+        RoundedRectangle(cornerRadius: Theme.Radius.paper).stroke(
+          Theme.accent.opacity(0.7), lineWidth: 4)
       )
-      .background(.white.opacity(0.85), in: .rect(cornerRadius: 12))
-      .clipShape(.rect(cornerRadius: 12))
-    }
+      .softShadow()
   }
 
   private func scene(for size: CGSize) -> TransformScene {
@@ -336,17 +489,17 @@ struct WordWritingView: View {
     }
   }
 
-  /// いまの字にだけ効くボタンを、書く場所にくっつけて、同じ見た目で並べる（D210）。
+  /// 紙の下のまん中。色がつくのは「できた！」か、書けたあとの「まちを みる」だけ。
+  /// 「つぎの ことば」は白地に茶色（D218）。
   @ViewBuilder
-  private func buttons(vertical: Bool) -> some View {
-    ToolStrip(vertical: vertical) {
-      if model.wordDone {
+  private func goButtons(compact: Bool) -> some View {
+    if model.wordDone {
+      HStack(spacing: 16) {
         if transformFinished || finishButton != nil {
-          // 押してほしいのは、これ1つ（色つき）。
-          ChildToolButton(
+          GoButton(
             title: finishButton?.title ?? Self.placeTitle(model.kind),
             systemImage: finishButton?.systemImage ?? Self.placeSymbol(model.kind),
-            color: Theme.green
+            compact: compact
           ) {
             let kind = model.kind
             model.placeInTown()
@@ -354,25 +507,17 @@ struct WordWritingView: View {
           }
         }
         if !locksWord {
-          ToolStripButton(title: "もういっこ", systemImage: "arrow.right.circle.fill") {
-            model.nextWord()
-          }
-        }
-      } else {
-        // 「ひとつ もどす」「ぜんぶ けす」は、いまの字だけ（D154・D191）。
-        ToolStripButton(title: "ひとつ もどす", systemImage: "arrow.uturn.backward") {
-          model.undo()
-        }
-        ToolStripButton(title: "ぜんぶ けす", systemImage: "trash") { model.clearLetter() }
-        if model.mode == .jibunde {
-          ChildToolButton(
-            title: "できた！", systemImage: "checkmark.circle.fill", color: Theme.green,
-            highlighted: model.highlightsDone
-          ) { model.judgeNow() }
+          ToolStripButton(
+            title: "つぎの ことば", systemImage: "arrow.right.circle.fill", width: compact ? 170 : 200
+          ) { model.nextWord() }
         }
       }
+    } else if model.mode == .jibunde {
+      GoButton(
+        title: "できた！", systemImage: "checkmark.circle.fill", highlighted: model.highlightsDone,
+        compact: compact
+      ) { model.judgeNow() }
     }
-    .frame(maxHeight: vertical ? .infinity : nil, alignment: .top)
   }
 }
 
@@ -383,46 +528,27 @@ private struct ColoringSilhouette: View {
 
   var body: some View {
     let name = WordArt.assetName(for: word)
-    Image(name).renderingMode(.template).resizable().scaledToFit()
-      .foregroundStyle(.gray.opacity(0.3))
-      .overlay {
-        GeometryReader { proxy in
-          Image(name).renderingMode(.original).resizable().scaledToFit()
-            .mask(alignment: .bottom) {
-              Rectangle().frame(height: proxy.size.height * progress)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            }
-        }
+    // りんかくの線を残して、何の絵か分かるようにする（D218）。8方向にずらした同じ形を、茶色で下に敷く。
+    ZStack {
+      ForEach(0..<8, id: \.self) { index in
+        let angle = Double(index) / 8 * 2 * .pi
+        Image(name).renderingMode(.template).resizable().scaledToFit()
+          .foregroundStyle(Theme.ink.opacity(0.55))
+          .offset(x: cos(angle) * 2.5, y: sin(angle) * 2.5)
       }
-      .animation(.easeInOut(duration: 0.5), value: progress)
-      .accessibilityHidden(true)
-  }
-}
-
-/// 字が1つ書けたときの小さなごほうび（D152）。ことば全部が書けたときは、変身（D43）に任せる。
-private struct SmallPraise: View {
-  var rating: Rating
-  @State private var appeared = false
-
-  var body: some View {
-    VStack(spacing: 8) {
-      Circle()
-        .stroke(Theme.red, lineWidth: 14)
-        .frame(width: 120, height: 120)
-      HStack(spacing: 6) {
-        ForEach(0..<CelebrationView.stars(rating), id: \.self) { _ in
-          Image(systemName: "star.fill").font(.system(size: 30)).foregroundStyle(Theme.yellow)
-        }
-      }
-      Text(CelebrationView.praise(rating)).font(.ui(30, bold: true)).foregroundStyle(Theme.ink)
+      Image(name).renderingMode(.template).resizable().scaledToFit()
+        .foregroundStyle(Color.white.opacity(0.85))
     }
-    .padding(24)
-    .background(.white.opacity(0.9), in: .rect(cornerRadius: Theme.Radius.card))
-    .softShadow()
-    .scaleEffect(appeared ? 1 : 0.5)
-    .opacity(appeared ? 1 : 0)
-    .onAppear { withAnimation(Motion.pop) { appeared = true } }
-    .allowsHitTesting(false)
+    .overlay {
+      GeometryReader { proxy in
+        Image(name).renderingMode(.original).resizable().scaledToFit()
+          .mask(alignment: .bottom) {
+            Rectangle().frame(height: proxy.size.height * progress)
+              .frame(maxHeight: .infinity, alignment: .bottom)
+          }
+      }
+    }
+    .animation(.easeInOut(duration: 0.5), value: progress)
     .accessibilityHidden(true)
   }
 }
