@@ -69,8 +69,11 @@ struct WritingCanvasView: View {
       // はじめての流れは、段がないので、右上に置く（ふだんは声の段の右端。D210）。
       if model.isOnboarding { PenButton().padding(24) }
     }
-    // 字幕は、「←」の段と声の段をおおわないよう、書く場所の上に出す（D210）。
-    .overlay(alignment: .top) { CaptionBubble().padding(.top, 150) }
+    // 字幕は、キャラクターの吹き出しに入れる（WritingHelper）。キャラクターのいない、はじめての流れだけ、
+    // 書く場所の上に出す（D210・D216）。
+    .overlay {
+      CaptionBubble(onScreen: [model.guidance], inCharacter: !model.isOnboarding, top: 150)
+    }
     .overlay {
       if model.showsCelebration, let rating = model.finishedRating, let char = model.currentChar {
         CelebrationView(
@@ -81,7 +84,7 @@ struct WritingCanvasView: View {
         .accessibilityIdentifier("celebration")
       }
     }
-    .animation(.easeOut(duration: 0.25), value: model.showsCelebration)
+    .animation(Motion.gentle, value: model.showsCelebration)
   }
 
   /// 「←」の幅（104）とすきま。1段目の字の矢印は、これだけ右に置く（D210）。

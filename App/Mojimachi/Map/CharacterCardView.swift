@@ -65,7 +65,7 @@ struct CharacterCardView: View {
             .background(Theme.accent.gradient, in: .rect(cornerRadius: 70))
             .softShadow()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.childPress)
         if canSearch {
           Button(action: onSearch) {
             Label("ことばを さがす", systemImage: "magnifyingglass")
@@ -76,7 +76,7 @@ struct CharacterCardView: View {
               .background(Theme.blue.gradient, in: .rect(cornerRadius: 70))
               .softShadow()
           }
-          .buttonStyle(.plain)
+          .buttonStyle(.childPress)
           .accessibilityIdentifier("searchWords")
         }
       }
@@ -99,6 +99,7 @@ struct CharacterCardView: View {
       Spacer(minLength: 0)
     }
     .padding(.top, 8)
+    .belowBackButton()
   }
 }
 
@@ -127,6 +128,6 @@ private struct WordCard: View {
       .background(Color(item.color).opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card))
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
   }
 }

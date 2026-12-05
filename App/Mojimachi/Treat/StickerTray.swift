@@ -53,7 +53,6 @@ struct StickerTray: View {
             Spacer(minLength: 0)
             if pages > 1 {
               Button {
-                SoundPlayer.shared.play(.tap)
                 page = (current + 1) % pages
               } label: {
                 Image(systemName: "chevron.right.circle.fill")
@@ -61,7 +60,7 @@ struct StickerTray: View {
                   .foregroundStyle(Theme.accent)
                   .frame(width: cell, height: cell)
               }
-              .buttonStyle(.plain)
+              .buttonStyle(.childPress)
               .accessibilityLabel("つぎの ステッカー")
               .accessibilityIdentifier("stickerTrayNext")
             }
@@ -142,7 +141,6 @@ struct StickerButton: View {
 
   var body: some View {
     Button {
-      SoundPlayer.shared.play(.tap)
       action()
     } label: {
       VStack(spacing: 2) {
@@ -157,7 +155,7 @@ struct StickerButton: View {
       .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityLabel("ステッカー")
     .accessibilityIdentifier("stickerButton")
   }

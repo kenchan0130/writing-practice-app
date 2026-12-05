@@ -39,7 +39,7 @@ struct PenButton: View {
       .background(Color.white.opacity(0.95), in: .rect(cornerRadius: 28))
       .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.inkSoft.opacity(0.25), lineWidth: 2))
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .popover(isPresented: $isOpen, arrowEdge: .top) {
       PenColorPicker(title: "ペンの いろを えらぼう", onClose: nil) { color in
         store.setPenColor(color)
@@ -84,7 +84,7 @@ struct PenColorPicker: View {
             .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 4))
             .shadow(radius: 3)
           }
-          .buttonStyle(.plain)
+          .buttonStyle(.childPress)
           .accessibilityLabel(color.label)
         }
       }

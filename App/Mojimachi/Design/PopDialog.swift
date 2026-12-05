@@ -1,8 +1,8 @@
 import Observation
 import SwiftUI
 
-/// 子どもの画面のダイアログ（D155）。iPadOS 標準の `alert`・`confirmationDialog`・シートは使わず、
-/// 角の丸いカード・キャラクターと短い言葉・大きなボタン・ふわっと出る動き・暗い後ろで出す。
+/// 子どもの画面のダイアログ（D155・D216）。iPadOS 標準の `alert`・`confirmationDialog`・シートは使わず、
+/// 紙の色の大きなカード・キャラクターと短い言葉・右上の丸い「×」・ふわっと出る動きで、ぼかした後ろの上に出す。
 /// 画面のどこからでも `PopPresenter.shared` で出し、いちばん上の `PopHost` が描く。
 @MainActor
 @Observable
@@ -13,11 +13,15 @@ final class PopPresenter {
   private(set) var content: AnyView?
   /// 後ろを押して閉じてよいか（害のないものだけ true）。
   private(set) var dismissesOnBackdrop = false
+  /// 右上の丸い「×」を出すか（後ろを押して閉じてよいものは、初めから出す）。
+  private(set) var showsClose = false
+  private(set) var closeIdentifier = "popClose"
   private var onDismiss: (() -> Void)?
 
   /// ダイアログを出す。`id` が同じものを出し直すと置きかえる。
   func show<Content: View>(
-    id: String, dismissesOnBackdrop: Bool = false, sound: SoundPlayer.Effect? = .dialog,
+    id: String, dismissesOnBackdrop: Bool = false, showsClose: Bool? = nil,
+    closeIdentifier: String = "popClose", sound: SoundPlayer.Effect? = .dialog,
     onDismiss: (() -> Void)? = nil,
     @ViewBuilder content: () -> Content
   ) {
@@ -25,6 +29,8 @@ final class PopPresenter {
     self.id = id
     self.content = AnyView(content())
     self.dismissesOnBackdrop = dismissesOnBackdrop
+    self.showsClose = showsClose ?? dismissesOnBackdrop
+    self.closeIdentifier = closeIdentifier
     self.onDismiss = onDismiss
   }
 
@@ -34,7 +40,7 @@ final class PopPresenter {
     clear()
   }
 
-  /// 後ろを押して閉じたとき。
+  /// 後ろを押した・下へ払った・「×」を押して閉じたとき。
   fileprivate func backdropTapped() {
     guard dismissesOnBackdrop else { return }
     let handler = onDismiss
@@ -60,40 +66,91 @@ final class PopPresenter {
   }
 }
 
-/// いちばん上に置く。ダイアログがあるときだけ、暗い後ろとカードを出す。
+/// いちばん上に置く。ダイアログがあるときだけ、ぼかした後ろとカードを出す（D216）。
+/// 後ろを押す・下へ払う・「×」で閉じる（閉じてよいものだけ）。
 struct PopHost: View {
   private let presenter = PopPresenter.shared
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var dragY: CGFloat = 0
 
   var body: some View {
     ZStack {
       if let content = presenter.content {
-        Color.black.opacity(0.42)
-          .ignoresSafeArea()
-          .contentShape(.rect)
-          .onTapGesture { presenter.backdropTapped() }
-          .transition(.opacity)
-          .accessibilityHidden(true)
-        content
-          .padding(32)
-          .frame(maxWidth: 600)
-          .background(Theme.paper, in: .rect(cornerRadius: 44))
-          .overlay(
-            RoundedRectangle(cornerRadius: 44).stroke(Theme.accent.opacity(0.7), lineWidth: 5)
-          )
-          .softShadow(Theme.Shadow(color: .black.opacity(0.25), radius: 20, y: 10))
-          .padding(24)
-          .accessibilityElement(children: .contain)
-          .accessibilityAddTraits(.isModal)
-          .transition(
-            reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity)
-          )
+        backdrop
+        card(content)
           .id(presenter.id)
+          .transition(Motion.overlayTransition)
       }
     }
-    .animation(
-      reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.4, bounce: 0.45),
-      value: presenter.id)
+    .animation(Motion.gentle, value: presenter.id)
+    .onChange(of: presenter.id) { dragY = 0 }
+  }
+
+  /// ぼかして、あたたかい色を うすくのせる。
+  private var backdrop: some View {
+    Rectangle()
+      .fill(.ultraThinMaterial)
+      .overlay(Theme.background.opacity(0.35))
+      .ignoresSafeArea()
+      .contentShape(.rect)
+      .onTapGesture { presenter.backdropTapped() }
+      .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.fade)))
+      .accessibilityHidden(true)
+  }
+
+  private func card(_ content: AnyView) -> some View {
+    content
+      .padding(32)
+      .padding(.top, presenter.showsClose ? 24 : 0)
+      .frame(maxWidth: 600)
+      .background(
+        Theme.paper, in: .rect(cornerRadius: Theme.Radius.large, style: .continuous)
+      )
+      .softShadow(Theme.Shadow(color: .black.opacity(0.18), radius: 24, y: 12))
+      .overlay(alignment: .topTrailing) {
+        if presenter.showsClose { closeButton.offset(x: 28, y: -28) }
+      }
+      .offset(y: dragY)
+      .gesture(swipeDown)
+      .padding(36)
+      .accessibilityElement(children: .contain)
+      .accessibilityAddTraits(.isModal)
+      .accessibilityAction(.escape) { presenter.backdropTapped() }
+  }
+
+  /// 右上の丸い「×」（押せる部分は 104pt。どのダイアログも同じ場所・同じ大きさ）。
+  private var closeButton: some View {
+    Button {
+      presenter.backdropTapped()
+    } label: {
+      Image(systemName: "xmark")
+        .font(.system(size: 36, weight: .bold))
+        .foregroundStyle(Theme.ink)
+        .frame(width: 88, height: 88)
+        .background(.white, in: .circle)
+        .softShadow()
+        .frame(width: 104, height: 104)
+        .contentShape(.circle)
+    }
+    .buttonStyle(.childPress)
+    .accessibilityLabel("とじる")
+    .accessibilityIdentifier(presenter.closeIdentifier)
+  }
+
+  /// 下へ払って閉じる（閉じてよいダイアログだけ。中の ScrollView の動きは そちらが先）。
+  private var swipeDown: some Gesture {
+    DragGesture(minimumDistance: 16)
+      .onChanged { value in
+        guard presenter.dismissesOnBackdrop else { return }
+        withTransaction(Transaction(animation: nil)) { dragY = max(0, value.translation.height) }
+      }
+      .onEnded { value in
+        guard presenter.dismissesOnBackdrop else { return }
+        if value.translation.height > 120 || value.predictedEndTranslation.height > 260 {
+          presenter.backdropTapped()
+        } else {
+          withAnimation(Motion.gentle) { dragY = 0 }
+        }
+      }
   }
 }
 

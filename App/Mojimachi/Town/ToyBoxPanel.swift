@@ -7,7 +7,6 @@ struct ToyBoxPanel: View {
   /// 中の物（出していた時間が新しい順）。
   var objects: [PlacedObject]
   var onTakeOut: (PlacedObject) -> Void
-  var onClose: () -> Void
 
   private let columns = [GridItem(.adaptive(minimum: 120, maximum: 150), spacing: 16)]
 
@@ -41,7 +40,6 @@ struct ToyBoxPanel: View {
           LazyVGrid(columns: columns, spacing: 16) {
             ForEach(objects) { object in
               Button {
-                SoundPlayer.shared.play(.tap)
                 onTakeOut(object)
               } label: {
                 VStack(spacing: 4) {
@@ -59,7 +57,7 @@ struct ToyBoxPanel: View {
                 .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
                 .softShadow()
               }
-              .buttonStyle(.plain)
+              .buttonStyle(.childPress)
               .accessibilityLabel("\(object.word)を だす")
               .accessibilityIdentifier("toyBoxItem-\(object.word)")
             }
@@ -69,9 +67,6 @@ struct ToyBoxPanel: View {
         // 中身が少ないときは、カードを小さくする（3列として数える）。
         .frame(height: min(CGFloat((objects.count + 2) / 3) * 140 + 16, 440))
       }
-      Button(action: onClose) { Text("とじる") }
-        .buttonStyle(PillButtonStyle(color: Theme.green, minWidth: 240))
-        .accessibilityIdentifier("toyBoxClose")
     }
   }
 }
@@ -82,7 +77,6 @@ struct ToyBoxButton: View {
 
   var body: some View {
     Button {
-      SoundPlayer.shared.play(.tap)
       action()
     } label: {
       Image("part-omochabako")
@@ -93,7 +87,7 @@ struct ToyBoxButton: View {
         .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
         .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityLabel("おもちゃばこ")
     .accessibilityIdentifier("toyBoxButton")
   }
@@ -104,15 +98,17 @@ enum ToyBoxPresenter {
   /// おもちゃばこを開く。物を出すと、すぐ閉じて、まち（いえ）に出るのが見える。
   static func show(groups: [ShelfGroup]) {
     let store = ProgressStore.shared
-    PopPresenter.shared.show(id: "toyBox", dismissesOnBackdrop: true) {
+    // 閉じるのは、右上の「×」・後ろを押す・下へ払う（D216）。
+    PopPresenter.shared.show(
+      id: "toyBox", dismissesOnBackdrop: true, closeIdentifier: "toyBoxClose"
+    ) {
       ToyBoxPanel(
         objects: store.board.boxed(groups),
         onTakeOut: { object in
           store.takeOut(object.id)
           PopPresenter.shared.dismiss(id: "toyBox")
           VoicePlayer.shared.speak(object.word)
-        },
-        onClose: { PopPresenter.shared.dismiss(id: "toyBox") })
+        })
     }
   }
 }

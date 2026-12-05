@@ -26,8 +26,8 @@ struct ContentView: View {
     case closet = "クローゼット"
   }
 
-  /// nil はホーム。
-  @State private var screen: Screen? = {
+  /// nil はホーム。直接は書き換えず、`screen` を使う（動きと向きを付けるため）。
+  @State private var screenState: Screen? = {
     #if DEBUG
       // 確かめ用: `-screen word|town|house|letter|closet|map|places|themes|wordCards` でその画面を直接開く。
       // `-mapChar そ` でその字のカードを開く。`-place ie`・`-theme fuku` でまちの地図の場所・テーマを選ぶ。
@@ -44,6 +44,29 @@ struct ContentView: View {
     #endif
     return nil
   }()
+
+  /// 画面の入れ替えの向き（進む・戻る）。
+  @State private var navigation = Motion.Navigation()
+
+  /// いまの画面。変えると、進む・戻るの向きを決めて、動きを付けて入れ替える（D216）。
+  private var screen: Screen? {
+    get { screenState }
+    nonmutating set {
+      navigation.forward = Self.depth(newValue) >= Self.depth(screenState)
+      withAnimation(Motion.screen) { screenState = newValue }
+    }
+  }
+
+  /// 画面の深さ。深いほうへ行くのが「進む」。
+  private static func depth(_ screen: Screen?) -> Int {
+    switch screen {
+    case nil: 0
+    case .map, .places, .town: 1
+    case .card, .themes, .zukan, .shiritori, .house: 2
+    case .letter, .letterWords, .wordCards, .shiritoriWord, .closet: 3
+    case .word: 4
+    }
+  }
 
   @State private var mapSelection: MapSelection = {
     var selection = MapSelection()
@@ -146,65 +169,53 @@ struct ContentView: View {
     screen == .letter || screen == .word || screen == .shiritoriWord || onboarding == .child
   }
 
-  /// 「←」を左上に重ねる画面（書く画面・ことばの地図）。まち・いえ・クローゼットなどは、これまでの「←」の段のまま。
-  private static func backOverlays(_ screen: Screen) -> Bool {
+  /// 画面の入れ替えの印（これが変わると、新しい画面が動いて入る）。
+  private struct ScreenKey: Hashable {
+    var waiting: Bool
+    var onboarding: String
+    var screen: String
+  }
+
+  private var screenKey: ScreenKey {
+    ScreenKey(
+      waiting: store.isWaitingForFirstImport, onboarding: String(describing: onboarding),
+      screen: String(describing: screen))
+  }
+
+  /// 「←」を出す画面（子どもの画面すべて。ホームと、はじめての流れ以外）。
+  private var showsBack: Bool {
+    onboarding == nil && !store.isWaitingForFirstImport && screen != nil
+  }
+
+  /// 画面の上に声の字幕を出す画面。書く画面は、字幕を自分で出す（書く場所の上）。
+  private var showsCaption: Bool {
+    guard onboarding == nil, let screen else { return false }
     switch screen {
-    case .letter, .word, .shiritoriWord, .places, .themes, .wordCards: true
-    default: false
+    // 書く画面・しりとり・もじから さがす は、画面に出ている文を知っているので、自分で字幕を出す。
+    case .letter, .word, .shiritoriWord, .shiritori, .letterWords: return false
+    default: return true
     }
   }
 
   var body: some View {
-    Group {
-      if store.isWaitingForFirstImport {
-        PreparingView()
-      } else if let onboarding {
-        switch onboarding {
-        case .adult:
-          OnboardingAdultView { evaluateOnboarding(after: .adult) }
-        case .child:
-          OnboardingChildView { evaluateOnboarding(after: .child) }
-        }
-      } else if let screen, Self.backOverlays(screen) {
-        // 「←」だけの段を作らない（D210）。「←」は左上に重ね、画面の一番上の段が同じ高さを使う。
-        content(screen)
-          .overlay(alignment: .topLeading) {
-            BackButton(activity: activity) { goBack() }
-              .padding(.leading, 32)
-              .padding(.top, 12)
-          }
-      } else if let screen {
-        VStack(spacing: 0) {
-          // 文字の地図は、「←」を字の種類のつまみと同じ行に置く（MapView。D215）。
-          if screen != .map {
-            HStack {
-              BackButton(activity: activity) { goBack() }
-              // たからもの（まち・いえ）は、「←」と同じ行に大きなタブを出す（D212・D213）。
-              if let tab = treasureTab(screen) {
-                TreasureTabs(selection: tab) { switchTreasure(to: $0) }
-                  .padding(.leading, 16)
-              } else if let title = TownTitle.text(for: screen) {
-                Text(title)
-                  .font(.learning(36))
-                  .foregroundStyle(Theme.ink)
-                  .lineLimit(1)
-                  .minimumScaleFactor(0.6)
-                  .padding(.leading, 12)
-                  .accessibilityAddTraits(.isHeader)
-                  .accessibilityIdentifier("closetTitle")
-              }
-              Spacer()
-            }
-            .padding(.horizontal, 32)
-            .padding(.top, 12)
-            // 声の字幕は、「←」の横の空いている所に出す（字の行や書く場所に重ならない）。
-            .overlay(alignment: .top) { CaptionBubble(inHeader: true).padding(.top, 12) }
-          }
-          content(screen)
-            .environment(\.captionInHeader, true)
-        }
-      } else {
-        home
+    ZStack {
+      screenContainer
+        .id(screenKey)
+        .transition(Motion.screenTransition(navigation))
+    }
+    // 「←」は、画面の入れ替えの上に重ねて、動かさない（D210・D216）。画面の一番上の段は、左をあける。
+    .overlay(alignment: .topLeading) {
+      if showsBack {
+        BackButton(activity: activity) { goBack() }
+          .padding(.leading, 32)
+          .padding(.top, 12)
+          .transition(Motion.overlayTransition)
+      }
+    }
+    // 声の字幕（§3.9）。「←」・タブの段の下に出す。画面に同じ文があるときは出さない。
+    .overlay {
+      if showsCaption {
+        CaptionBubble(top: captionTop)
       }
     }
     .childBackground()
@@ -227,7 +238,7 @@ struct ContentView: View {
     // 子どもの画面のダイアログは、標準のシートではなく独自のポップな見た目で出す（D155）。
     .onChange(of: showsGate) { _, shows in
       if shows {
-        PopPresenter.shared.show(id: "gate") {
+        PopPresenter.shared.show(id: "gate", showsClose: false) {
           ParentGateSheet(
             store: gateStore,
             onPassed: {
@@ -268,10 +279,10 @@ struct ContentView: View {
     .overlay {
       if let lockedScript {
         LockScreenView(script: lockedScript) { self.lockedScript = nil }
-          .transition(.opacity)
+          .transition(Motion.overlayTransition)
       }
     }
-    .animation(.easeOut(duration: 0.2), value: lockedScript)
+    .animation(Motion.gentle, value: lockedScript)
     .overlay {
       if showsTreatBox {
         TreatBoxOpeningView(
@@ -283,10 +294,10 @@ struct ContentView: View {
           },
           onClose: { showsTreatBox = false }
         )
-        .transition(.opacity)
+        .transition(Motion.overlayTransition)
       }
     }
-    .animation(.easeOut(duration: 0.2), value: showsTreatBox)
+    .animation(Motion.gentle, value: showsTreatBox)
     .overlay { PopHost() }
     .fullScreenCover(isPresented: $showsParentArea) {
       ParentAreaView(
@@ -354,13 +365,77 @@ struct ContentView: View {
     #endif
   }
 
+  /// いまの画面（ホーム・はじめての流れ・各画面）。
+  @ViewBuilder
+  private var screenContainer: some View {
+    Group {
+      if store.isWaitingForFirstImport {
+        PreparingView()
+      } else if let onboarding {
+        switch onboarding {
+        case .adult:
+          OnboardingAdultView { evaluateOnboarding(after: .adult) }
+        case .child:
+          OnboardingChildView { evaluateOnboarding(after: .child) }
+        }
+      } else if let screen {
+        if let tab = treasureTab(screen) {
+          // たからもの（まち・いえ）は、「←」の右に大きなタブを出す（D212・D213・D216）。
+          screenWithHeader(screen) {
+            TreasureTabs(selection: tab) { switchTreasure(to: $0) }
+          }
+        } else if let title = TownTitle.text(for: screen) {
+          screenWithHeader(screen) {
+            Text(title)
+              .font(.learning(36))
+              .foregroundStyle(Theme.ink)
+              .lineLimit(1)
+              .minimumScaleFactor(0.6)
+              .padding(.leading, 12)
+              .accessibilityAddTraits(.isHeader)
+              .accessibilityIdentifier("closetTitle")
+          }
+        } else {
+          content(screen)
+        }
+      } else {
+        home
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  /// 画面の上に、「←」のぶんをあけた段（タブ・題）を置く。「←」は ContentView が重ねる。
+  private func screenWithHeader<Header: View>(
+    _ screen: Screen, @ViewBuilder header: () -> Header
+  ) -> some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 0) {
+        Color.clear.frame(width: BackButton.size, height: BackButton.size)
+        header().padding(.leading, 16)
+        Spacer()
+      }
+      .padding(.horizontal, 32)
+      .padding(.top, 12)
+      content(screen)
+    }
+  }
+
+  /// 声の字幕を出す高さ。タブ・題の段がある画面は、その下（タブにかぶせない）。
+  private var captionTop: CGFloat {
+    guard let screen else { return 12 }
+    switch screen {
+    case .map, .town, .house, .closet: return BackButton.size + 24
+    default: return 12
+    }
+  }
+
   @ViewBuilder
   private func content(_ screen: Screen) -> some View {
     switch screen {
     case .map:
       MapView(
         selection: $mapSelection,
-        backButton: AnyView(BackButton(activity: activity) { goBack() }),
         onSelect: { char in
           cardChar = char
           self.screen = .card
@@ -532,7 +607,7 @@ struct ContentView: View {
 
   /// まち と いえ を、直接 行き来する。いえから まちへは、いえが見える所へ（D213）。
   private func switchTreasure(to tab: TreasureTabs.Tab) {
-    withAnimation(.easeInOut(duration: 0.3)) {
+    withAnimation(Motion.screen) {
       switch tab {
       case .town:
         townStartsWithStickers = false
@@ -635,7 +710,7 @@ struct ContentView: View {
             .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
             .softShadow()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.childPress)
         .accessibilityLabel("つかう こを かえる")
         Spacer()
         // たからもの（まち・いえ）: 集めた物が たまる ごほうびの場所（D212）。もじ・ことばと並べず、上の列に置く。
@@ -658,7 +733,8 @@ struct ContentView: View {
       .padding(.top, 12)
       Spacer(minLength: 8)
       // 主人公。押すと、手をふる（D212）。
-      HomeCharacter(artSize: compact ? 200 : min(max(width * 0.42, 260), 380))
+      HomeCharacter(
+        artSize: compact ? 200 : min(max(width * 0.42, 260), 380), showsCaption: !showsTreatBox)
       Spacer(minLength: 8)
       HStack(spacing: 32) {
         HomeButton(
@@ -682,10 +758,6 @@ struct ContentView: View {
       }
       .padding(.horizontal, 32)
       Spacer(minLength: 24)
-    }
-    // 声の字幕（§3.9）。あける画面には、その画面の字幕がある（2つ出さない）。
-    .overlay(alignment: .top) {
-      if !showsTreatBox { CaptionBubble().padding(.top, 128) }
     }
     // アプリを開いたまま日付が変わったら（夜中をまたぐ、時計が変わる、アプリに戻る）、おたのしみ ボックスを
     // 今日の分に読み直す（D194）。
@@ -778,7 +850,7 @@ private struct HomeButton: View {
       .background(color.gradient, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
   }
 }
 
@@ -787,10 +859,7 @@ private struct TownEntryButton: View {
   var action: () -> Void
 
   var body: some View {
-    Button {
-      SoundPlayer.shared.play(.tap)
-      action()
-    } label: {
+    Button(action: action) {
       VStack(spacing: 0) {
         Image("part-takaramono")
           .resizable()
@@ -805,49 +874,48 @@ private struct TownEntryButton: View {
       .softShadow()
       .contentShape(.circle)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityLabel("たからもの")
     .accessibilityIdentifier("townButton")
   }
 }
 
 /// ホームのキャラクター。押すと、手をふる（D212）。夜は、ときどき目をとじる（§3.5）。
+/// 声の字幕は、このキャラクターの吹き出しに出す（D216）。
 private struct HomeCharacter: View {
   /// キャラクターの絵の大きさ。
   var artSize: CGFloat = 220
+  /// 声の字幕を、吹き出しに出すか（おたのしみ ボックスが出ているあいだは出さない）。
+  var showsCaption = true
   /// はじめての流れで選んだキャラクター（D39）。
   private var character: MainCharacter { ProgressStore.shared.mainCharacter }
   @State private var waving = false
   @State private var hop = false
   @State private var waveTask: Task<Void, Never>?
 
+  private var line: String {
+    if showsCaption, let caption = VoicePlayer.shared.caption { return caption }
+    return waving ? String(localized: "やあ！") : String(localized: "たのしく\nかこうね！")
+  }
+
   var body: some View {
-    VStack(spacing: 12) {
-      Text(waving ? "やあ！" : "たのしく\nかこうね！")
-        .font(.ui(32, bold: true))
-        .foregroundStyle(Theme.ink)
-        .multilineTextAlignment(.center)
-        // 2行とも出す（高さが足りないときに「…」で切れないように）。
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 28)
-        .padding(.vertical, 20)
-        .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
-        .overlay(alignment: .bottom) {
-          Image(systemName: "arrowtriangle.down.fill")
-            .foregroundStyle(.white)
-            .offset(y: 14)
-        }
-        .softShadow()
+    VStack(spacing: 4) {
+      SpeechBubble(tail: .down, tailOffset: -24, tilt: -2, popKey: line) {
+        Text(line)
+          .font(.ui(32, bold: true))
+          // 2行とも出す（高さが足りないときに「…」で切れないように）。
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .animation(nil, value: line)
       Button {
-        SoundPlayer.shared.play(.tap)
         waving = true
-        withAnimation(.spring(duration: 0.3, bounce: 0.5)) { hop = true }
+        withAnimation(Motion.pop) { hop = true }
         waveTask?.cancel()
         waveTask = Task {
           try? await Task.sleep(for: .seconds(1.2))
           guard !Task.isCancelled else { return }
           waving = false
-          withAnimation(.easeOut(duration: 0.2)) { hop = false }
+          withAnimation(Motion.gentle) { hop = false }
         }
       } label: {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
@@ -861,7 +929,7 @@ private struct HomeCharacter: View {
         .frame(width: artSize, height: artSize)
         .offset(y: hop ? -16 : 0)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(.childPress)
       .padding(.top, 12)
       .accessibilityLabel("しゅじんこう")
       .accessibilityIdentifier("homeCharacter")

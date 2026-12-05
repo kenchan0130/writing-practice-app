@@ -68,7 +68,8 @@ struct LetterWordsView: View {
         .padding(.bottom, 24)
       }
     }
-    .overlay(alignment: .top) { CaptionBubble().padding(.top, 12) }
+    .belowBackButton()
+    .overlay { CaptionBubble(onScreen: [message]) }
     .accessibilityIdentifier("letterWords")
     .onAppear {
       switch rule {
@@ -82,15 +83,11 @@ struct LetterWordsView: View {
   /// ことばが無いとき: キャラクターと、ひとこと。
   private var emptyState: some View {
     VStack(spacing: 24) {
+      SpeechBubble(tail: .down, tilt: -1.5, popKey: message) {
+        Text(message).font(.ui(34, bold: true))
+      }
+      .accessibilityIdentifier("letterWordsEmpty")
       MainCharacterArt(character: ProgressStore.shared.mainCharacter, size: 280, pose: .wave)
-      Text(message)
-        .font(.ui(34, bold: true))
-        .foregroundStyle(Theme.ink)
-        .multilineTextAlignment(.center)
-        .padding(24)
-        .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
-        .softShadow()
-        .accessibilityIdentifier("letterWordsEmpty")
     }
     .padding(.horizontal, 48)
     .padding(.top, 24)

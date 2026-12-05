@@ -63,8 +63,6 @@ struct MapSelection: Equatable {
 /// 文字の地図（D101・D125・D146）。壁の50音表と同じく、あ行を右に置いて字を並べ、押すと字のカードへ。
 struct MapView: View {
   @Binding var selection: MapSelection
-  /// 左上の「←」。字の種類のつまみと同じ行に置く（D215）。
-  var backButton: AnyView = AnyView(EmptyView())
   var onSelect: (Character) -> Void
   /// 鍵のかかった字を押した（鍵の画面へ。D160）。
   var onLocked: (Script) -> Void = { _ in }
@@ -85,14 +83,14 @@ struct MapView: View {
         // 「←」と字の種類のつまみを1行に。横に余裕があれば、ページのつまみも同じ行に並べる。
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 24) {
-            backButton
+            backSlot
             scriptSwitch
             Spacer(minLength: 0)
             pageSwitch
           }
           VStack(spacing: 12) {
             HStack(spacing: 24) {
-              backButton
+              backSlot
               scriptSwitch
               Spacer(minLength: 0)
             }
@@ -159,13 +157,17 @@ struct MapView: View {
 
   // MARK: - つまみ（2cm 角以上。D101）
 
+  /// 左上の「←」（ContentView が重ねる）のぶんのあき。字の種類のつまみと同じ行に置く（D215・D216）。
+  private var backSlot: some View {
+    Color.clear.frame(width: BackButton.size, height: BackButton.size)
+  }
+
   private var scriptSwitch: some View {
-    HStack(spacing: 16) {
-      ForEach(KanaScript.allCases, id: \.self) { script in
-        MapSwitchButton(title: script.title, selected: selection.script == script) {
-          selection = MapSelection(script: script)
-        }
-      }
+    ChildSegmented(
+      segments: KanaScript.allCases.map { .init(id: $0, title: $0.title) },
+      selection: selection.script
+    ) { script in
+      selection = MapSelection(script: script)
     }
   }
 
@@ -176,36 +178,35 @@ struct MapView: View {
 
   /// ABC のページ（おおもじ・こもじ・すうじ。D180）。
   private var abcPageSwitch: some View {
-    HStack(spacing: 16) {
-      ForEach(AbcTable.Page.allCases, id: \.self) { page in
-        MapSwitchButton(title: page.title, selected: selection.abcPage == page, small: true) {
-          selection.abcPage = page
-        }
-      }
+    ChildSegmented(
+      segments: AbcTable.Page.allCases.map { .init(id: $0, title: $0.title) },
+      selection: selection.abcPage, small: true
+    ) { page in
+      selection.abcPage = page
     }
   }
 
   private var kanaPageSwitch: some View {
-    HStack(spacing: 16) {
-      MapSwitchButton(title: "あいうえお", selected: selection.page == .basic, small: true) {
-        selection.page = .basic
-      }
-      MapSwitchButton(
-        title: String(localized: "にごる・ちいさい"), selected: selection.page == .extra, small: true
-      ) {
-        selection.page = .extra
-      }
+    ChildSegmented(
+      segments: [
+        .init(id: MapSelection.Page.basic, title: String(localized: "あいうえお")),
+        .init(id: MapSelection.Page.extra, title: String(localized: "にごる・ちいさい")),
+      ],
+      selection: selection.page, small: true
+    ) { page in
+      selection.page = page
     }
   }
 
   private var halfSwitch: some View {
-    HStack(spacing: 16) {
-      MapSwitchButton(title: "あ〜な", selected: selection.half == 0, small: true) {
-        selection.half = 0
-      }
-      MapSwitchButton(title: "は〜わ", selected: selection.half == 1, small: true) {
-        selection.half = 1
-      }
+    ChildSegmented(
+      segments: [
+        .init(id: 0, title: String(localized: "あ〜な")),
+        .init(id: 1, title: String(localized: "は〜わ")),
+      ],
+      selection: selection.half, small: true
+    ) { half in
+      selection.half = half
     }
   }
 
@@ -335,7 +336,7 @@ private struct MapCell: View {
         .frame(width: size.width, height: size.height)
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityLabel(String(char))
     .accessibilityValue(locked ? String(localized: "ロックされています") : "")
   }
@@ -351,30 +352,6 @@ private struct MapCell: View {
   }
 }
 
-/// ページの切り替えのつまみ（高さ 104pt。D101）。
-private struct MapSwitchButton: View {
-  var title: String
-  var selected: Bool
-  var small = false
-  var action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      Text(title)
-        .font(.ui(small ? 28 : 32, bold: true))
-        .foregroundStyle(selected ? Color.white : Theme.ink)
-        .padding(.horizontal, 24)
-        .frame(minWidth: 104, minHeight: 104)
-        .background(
-          selected ? Theme.accent : Color.white.opacity(0.8), in: .rect(cornerRadius: 28)
-        )
-        .softShadow()
-    }
-    .buttonStyle(.plain)
-    .accessibilityAddTraits(selected ? .isSelected : [])
-  }
-}
-
 /// 文字の地図のページに置く、おためしのことばのカード（D92）。絵とことばを見せて、押すとすぐ書ける。
 /// 子どもには「おためし」とは見せない（D90）。
 private struct TrialWordCard: View {
@@ -383,10 +360,7 @@ private struct TrialWordCard: View {
   static let height = 120.0
 
   var body: some View {
-    Button {
-      SoundPlayer.shared.play(.tap)
-      action()
-    } label: {
+    Button(action: action) {
       HStack(spacing: 20) {
         Image(WordArt.assetName(for: word)).resizable().scaledToFit()
           .frame(width: 96, height: 96)
@@ -398,10 +372,9 @@ private struct TrialWordCard: View {
       .padding(.horizontal, 28)
       .frame(minWidth: 320, minHeight: Self.height)
       .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).stroke(Theme.accent, lineWidth: 4))
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(word)
     .accessibilityAddTraits(.isButton)

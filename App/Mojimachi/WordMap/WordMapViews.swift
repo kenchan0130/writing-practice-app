@@ -29,15 +29,10 @@ enum PlaceStyle {
   }
 }
 
-/// 押すと少しへこむ、大きなカードのボタン。
+/// 押すと沈む、大きなカードのボタン（`ChildPressStyle` と同じ手ざわり。D216）。
 struct CardButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .scaleEffect(configuration.isPressed ? 0.96 : 1)
-      .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-      .onChange(of: configuration.isPressed) { _, pressed in
-        if pressed { SoundPlayer.shared.play(.tap) }
-      }
+    configuration.label.childPress(configuration.isPressed)
   }
 }
 
@@ -225,10 +220,7 @@ private struct BandButton: View {
   }
 
   var body: some View {
-    Button {
-      SoundPlayer.shared.play(.tap)
-      action()
-    } label: {
+    Button(action: action) {
       HStack(spacing: 16) {
         if let character {
           MainCharacterArt(character: character, size: 80, pose: .wave)
@@ -244,7 +236,7 @@ private struct BandButton: View {
       .background(color.gradient, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityLabel(title)
   }
 }
@@ -342,7 +334,7 @@ struct WordCardsView: View {
         if hasEnglish {
           HStack {
             Spacer()
-            LanguageFlag(english: showsEnglish) { english.toggle() }
+            LanguageSwitch(english: showsEnglish) { english = $0 }
           }
         }
       }
@@ -374,28 +366,17 @@ struct WordCardsView: View {
   }
 }
 
-/// 「ABC」の旗（D67）。だれでも押せる。英語のことばを出しているときは、日本語に戻す旗になる。
-private struct LanguageFlag: View {
+/// 「あいう｜ABC」の切り替え（D67・D216）。だれでも押せる。英語のことばを出すか、日本語のことばを出すか。
+private struct LanguageSwitch: View {
   var english: Bool
-  var action: () -> Void
+  var onSelect: (Bool) -> Void
 
   var body: some View {
-    Button {
-      SoundPlayer.shared.play(.tap)
-      action()
-    } label: {
-      HStack(spacing: 10) {
-        Image(systemName: "flag.fill").font(.system(size: 32, weight: .bold))
-        Text(english ? "あいう" : "ABC").font(.ui(34, bold: true))
-      }
-      .foregroundStyle(.white)
-      .padding(.horizontal, 28)
-      .frame(minWidth: 148, minHeight: 104)
-      .background(Theme.blue.gradient, in: .rect(cornerRadius: Theme.Radius.button))
-      .softShadow()
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(english ? String(localized: "にほんごの ことば") : String(localized: "えいごの ことば"))
-    .accessibilityIdentifier("languageFlag")
+    ChildSegmented(
+      segments: [
+        .init(id: false, title: "あいう", identifier: "languageJa"),
+        .init(id: true, title: "ABC", identifier: "languageEn"),
+      ],
+      selection: english, onSelect: onSelect)
   }
 }

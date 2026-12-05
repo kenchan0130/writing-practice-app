@@ -80,7 +80,7 @@ struct WritingPanel: View {
         .background(Theme.accent, in: .rect(cornerRadius: Theme.Radius.cell + 8))
         .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityLabel(label)
   }
 
@@ -144,7 +144,6 @@ struct SquareActionButton: View {
 
   var body: some View {
     Button {
-      SoundPlayer.shared.play(.tap)
       action()
     } label: {
       VStack(spacing: 4) {
@@ -156,7 +155,7 @@ struct SquareActionButton: View {
       .background(color, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .disabled(!enabled)
     .opacity(enabled ? 1 : 0.45)
   }
@@ -187,7 +186,6 @@ struct ToolStripButton: View {
 
   var body: some View {
     Button {
-      SoundPlayer.shared.play(.tap)
       action()
     } label: {
       VStack(spacing: 4) {
@@ -203,7 +201,7 @@ struct ToolStripButton: View {
           .stroke(Theme.inkSoft.opacity(outline ? 0.7 : 0.25), lineWidth: outline ? 3 : 2)
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
   }
 }
 
@@ -236,12 +234,12 @@ private struct RowCell: View {
         }
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityLabel(String(char))
   }
 }
 
-/// キャラクター（絵はまだ仮。D134）とひとこと（D150）。
+/// キャラクターとひとこと（D134・D150・D216）。
 struct WritingHelper: View {
   var model: WritingModel
   var vertical: Bool
@@ -269,14 +267,14 @@ struct WritingHelper: View {
       pose: model.finishedRating != nil && !model.rescued ? .happy : .normal)
   }
 
+  /// ひとこと。声の字幕が出ているあいだは、字幕の文に入れ替わる（字幕を別に出さない。D216）。
   private var bubble: some View {
-    Text(model.guidance)
-      .font(.ui(vertical ? 22 : 24, bold: true))
-      .foregroundStyle(Theme.ink)
-      .multilineTextAlignment(.center)
-      .padding(.horizontal, 14)
-      .padding(.vertical, 8)
-      .background(.white, in: .rect(cornerRadius: 20))
-      .softShadow()
+    let line = VoicePlayer.shared.caption ?? model.guidance
+    return SpeechBubble(
+      tail: vertical ? .up : .left, tilt: vertical ? -1.5 : 0, popKey: line,
+      horizontalPadding: 20, verticalPadding: 12
+    ) {
+      Text(line).font(.ui(vertical ? 22 : 24, bold: true))
+    }
   }
 }
