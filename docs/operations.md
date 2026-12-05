@@ -12,8 +12,47 @@
 
 1. main に入ると、tagpr がリリースのプルリクエスト（版と CHANGELOG の更新）を作る。
 2. リリースのプルリクエストをマージすると、tagpr がタグ（`v1.2.3` の形）を打つ。リポジトリにバージョンを書いたファイルはない（`.tagpr` の `versionFile = -`）。
-3. Xcode Cloud は、タグを開始条件にしてビルドし、TestFlight に出す。ビルドの前に `App/ci_scripts/ci_pre_xcodebuild.sh` がタグからバージョン（1.2.3）を作り、ビルド番号は Xcode Cloud が付ける（D142）。Xcode Cloud のワークフローはまだ作っていない。
+3. Xcode Cloud は、タグを開始条件にしてビルドし、TestFlight に出す。ビルドの前に `App/ci_scripts/ci_pre_xcodebuild.sh` がタグからバージョン（1.2.3）を作り、ビルド番号は Xcode Cloud が付ける（D142）。ワークフローの作り方は下の「Xcode Cloud のワークフロー」。
 4. TestFlight の内部テスト → 外部テスト → 審査 → 手動で公開。
+
+## Xcode Cloud のワークフロー
+
+リポジトリの側の準備は済んでいる。
+
+- `App/ci_scripts/ci_post_clone.sh`: マクロの信頼の確認を飛ばす。
+- `App/ci_scripts/ci_pre_xcodebuild.sh`: タグから版を作る。
+- スキーム `Mojimachi` は共有してある。
+- 署名は自動（チーム B3578L787T）。
+
+ワークフローは、Apple のアカウントと GitHub の許可が要るので、人が一度だけ作る。
+
+### はじめて作るとき（Xcode で）
+
+1. Xcode で `App/Mojimachi.xcodeproj` を開く。
+2. メニューの「Integrate」→「Create Workflow…」を選び、製品 Mojimachi を選ぶ。
+3. 「Grant Access」で、Xcode Cloud が GitHub の `kenchan0130/writing-practice-app` を読めるようにする（GitHub の画面で許可する）。
+4. ワークフローを下の「Release」の内容で作る。できたら、App Store Connect の「Xcode Cloud」の画面からも直せる。
+
+### ワークフロー「Release」（タグで TestFlight へ）
+
+| 項目 | 値 |
+|---|---|
+| 名前 | Release |
+| 環境 | Xcode の最新リリース版、macOS の最新リリース版。「Clean」はオン |
+| 開始の条件 | 「Tag Changes」。タグは `v` で始まるもの（Custom Tags: `v*`）。自動で取り消す（Auto-cancel Builds）はオフ |
+| 動き（Actions） | 「Archive」。プラットフォーム iOS、スキーム Mojimachi、Deployment Preparation は「TestFlight and App Store」 |
+| 後の動き（Post-Actions） | 「TestFlight Internal Testing」。内部テストのグループを選ぶ |
+| 通知 | 失敗したときにメール |
+
+- テストは Xcode Cloud では動かさない（D129・D130。手元の `make test` と `make app-test`、GitHub Actions で確かめる）。
+- 同じコードを作り直すとき（D143）は、App Store Connect か Xcode で「Release」を手動で始め、同じタグを選ぶ。ビルド番号だけが増える。
+- タグのない手動のビルドは、`App/Config/Version.xcconfig` の版のままになる。TestFlight に出すビルドは、必ずタグから作る。
+
+### はじめてのビルドで確かめること
+
+- `ci_post_clone.sh` と `ci_pre_xcodebuild.sh` が動いたことをログで見る（「バージョンを 1.2.3 にした」が出る）。
+- TestFlight に、タグと同じ版で届く。
+- 使用時間を毎月見る（D129）。
 
 ## バージョンの決まり（D142・D143）
 
