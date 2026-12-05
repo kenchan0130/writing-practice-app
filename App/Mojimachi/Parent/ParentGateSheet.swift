@@ -70,7 +70,7 @@ struct ParentGateSheet: View {
                 )
                 .softShadow()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.childPress)
           }
         }
       }

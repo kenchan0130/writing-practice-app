@@ -67,7 +67,7 @@ struct LockScreenView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .childBackground()
-    .overlay(alignment: .top) { CaptionBubble().padding(.top, 12) }
+    .overlay { CaptionBubble(onScreen: [Self.title, Self.thanks]) }
     .accessibilityElement(children: .contain)
     .onAppear {
       SoundPlayer.shared.play(.locked)
@@ -93,7 +93,7 @@ struct LockScreenView: View {
         .background(Theme.accent.gradient, in: .rect(cornerRadius: 70))
         .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityIdentifier("lockAsk")
   }
 

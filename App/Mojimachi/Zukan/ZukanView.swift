@@ -52,6 +52,7 @@ struct ZukanView: View {
         .padding(.bottom, 24)
       }
     }
+    .belowBackButton()
     .safeAreaInset(edge: .bottom) {
       if stickerMode {
         StickerTray(
@@ -64,7 +65,6 @@ struct ZukanView: View {
         detail(counts: counts)
       }
     }
-    .overlay(alignment: .top) { CaptionBubble().padding(.top, 12) }
     .coordinateSpace(.named(StickerTray.space))
     .overlay { StickerGhost(drag: drag) }
     .accessibilityIdentifier("zukan")
@@ -182,7 +182,6 @@ struct ZukanView: View {
     ForEach(EnglishWords.words(for: word), id: \.text) { english in
       let lock = WordAccess.lockedScript(of: english.text, entitlements: entitlements)
       Button {
-        SoundPlayer.shared.play(.tap)
         if let lock { onLocked(lock) } else { VoicePlayer.shared.speak(english.text) }
       } label: {
         HStack(spacing: 8) {
@@ -197,7 +196,7 @@ struct ZukanView: View {
         .frame(minWidth: 104, minHeight: 104)
         .background(Theme.blue.opacity(0.15), in: .rect(cornerRadius: Theme.Radius.button))
       }
-      .buttonStyle(.plain)
+      .buttonStyle(.childPress)
       .accessibilityLabel(lock == nil ? english.text : String(localized: "ねむっている ことば"))
       .accessibilityIdentifier("zukanEnglish-\(english.text)")
     }
@@ -206,7 +205,7 @@ struct ZukanView: View {
   // MARK: - 押したとき
 
   private func tapped(_ entry: ZukanEntry) {
-    withAnimation(.easeOut(duration: 0.2)) { selected = entry.word }
+    withAnimation(Motion.gentle) { selected = entry.word }
     switch entry.state {
     case .written:
       if let note = WordNotes.note(for: entry.word) {
@@ -272,7 +271,7 @@ private struct ZukanCard: View {
         }
       }
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
     .accessibilityIdentifier("zukan-\(entry.word)")
@@ -398,7 +397,6 @@ private struct ZukanCover: View {
       let x = min(max(CGFloat(place.x) * size.width, half), max(size.width - half, half))
       let y = min(max(CGFloat(place.y) * size.height, half), max(size.height - half, half))
       Button {
-        SoundPlayer.shared.play(.tap)
         onPeel(sticker)
       } label: {
         Image(StickerArt.assetName(sticker.sticker))
@@ -408,7 +406,7 @@ private struct ZukanCover: View {
           .frame(width: StickerArt.minimumTarget, height: StickerArt.minimumTarget)
           .contentShape(.rect)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(.childPress)
       // ふだんは押せない（まちがえて はがさないように）。貼る・はがす あいだ だけ、押すと はがれる。
       .allowsHitTesting(stickerMode)
       .position(x: x, y: y)

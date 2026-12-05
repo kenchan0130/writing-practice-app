@@ -196,7 +196,7 @@ struct TreatBoxOpeningView: View {
       VoicePlayer.shared.speak(.treatBoxGot)
       try? await Task.sleep(for: .seconds(UITesting.seconds(0.9, uiTesting: 0.05)))
       if !reduceMotion { SoundPlayer.shared.play(.confetti) }
-      withAnimation(.easeOut(duration: 0.25)) { showsButtons = true }
+      withAnimation(Motion.gentle) { showsButtons = true }
     }
   }
 }

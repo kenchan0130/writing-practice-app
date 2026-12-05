@@ -32,28 +32,58 @@ final class WritingActivity {
   }
 }
 
-/// 「←」（D101）。利き手によらず左上に置く。押せる部分は 104pt 角。書いている間は効かない。
+/// 「←」（D101・D216）。利き手によらず左上に、画面の上に重ねて置く。丸いガラスのボタンで、
+/// 押せる部分は 104pt 角。書いている間は効かない。
 struct BackButton: View {
+  /// 「←」が占める幅（104pt）と、すきまをふくめた幅。画面の一番上の段は、これだけ左をあける。
+  static let size: CGFloat = 104
+  static let slot: CGFloat = 120
+
   var activity: WritingActivity
   var action: () -> Void
 
+  @State private var locked = false
+
+  private struct Stamp: Equatable {
+    var isWriting: Bool
+    var lastEnd: Date?
+  }
+
   var body: some View {
-    TimelineView(.periodic(from: .now, by: 0.2)) { timeline in
-      let locked = activity.isLocked(at: timeline.date)
-      Button {
-        guard !activity.isLocked() else { return }
-        action()
-      } label: {
-        Image(systemName: "arrow.left")
-          .font(.system(size: 40, weight: .bold))
-          .frame(width: 104, height: 104)
-          .foregroundStyle(Theme.ink)
-          .background(Color.white.opacity(0.85), in: .rect(cornerRadius: 24))
-          .softShadow()
-      }
-      .buttonStyle(.plain)
-      .opacity(locked ? 0.35 : 1)
+    Button {
+      guard !activity.isLocked() else { return }
+      action()
+    } label: {
+      Image(systemName: "arrow.left")
+        .font(.system(size: 40, weight: .bold))
+        .foregroundStyle(Theme.ink)
+        .frame(width: Self.size, height: Self.size)
+        .glassEffect(.regular.tint(.white.opacity(0.55)), in: .circle)
+        .contentShape(.circle)
     }
+    .buttonStyle(.childPress)
+    .opacity(locked ? 0.35 : 1)
+    .animation(Motion.fade, value: locked)
     .accessibilityLabel("もどる")
+    // 書き始め・書き終わりのときだけ読み直す。書き終えて1秒たったら、効くようにもどす。
+    .task(id: Stamp(isWriting: activity.isWriting, lastEnd: activity.lastEnd)) {
+      locked = activity.isLocked()
+      guard locked, !activity.isWriting, let end = activity.lastEnd else { return }
+      let remaining = WritingActivity.lockSeconds - Date().timeIntervalSince(end)
+      if remaining > 0 {
+        try? await Task.sleep(for: .seconds(remaining))
+        guard !Task.isCancelled else { return }
+      }
+      locked = activity.isLocked()
+    }
+  }
+}
+
+extension View {
+  /// 左上に重なる「←」（104pt）の下から、内容を始める。スクロールする内容は、「←」の下を通って消える（D216）。
+  func belowBackButton() -> some View {
+    safeAreaInset(edge: .top, spacing: 0) {
+      Color.clear.frame(height: BackButton.size + 12)
+    }
   }
 }

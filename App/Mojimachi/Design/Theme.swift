@@ -28,6 +28,11 @@ enum Theme {
   // MARK: - 角の丸み・影
 
   enum Radius {
+    /// 新しい部品の角の丸みは、この3つから選ぶ（D216）。
+    static let small: CGFloat = 20
+    static let medium: CGFloat = 32
+    static let large: CGFloat = 48
+
     static let button: CGFloat = 36
     static let card: CGFloat = 28
     static let cell: CGFloat = 16
@@ -57,13 +62,28 @@ extension Font {
 
 extension View {
   /// やわらかい影。
+  /// 中の字や絵に影がにじまないよう、ひとまとめにしてから影を付ける（D216）。
+  /// 子どものボタンを押しているあいだは、影が浅くなる（`ChildPressStyle`）。
   func softShadow(_ shadow: Theme.Shadow = .soft) -> some View {
-    self.shadow(color: shadow.color, radius: shadow.radius, y: shadow.y)
+    modifier(SoftShadow(shadow: shadow))
   }
 
   /// 子どもの画面の背景。
   func childBackground() -> some View {
     background(Theme.background.ignoresSafeArea())
+  }
+}
+
+private struct SoftShadow: ViewModifier {
+  var shadow: Theme.Shadow
+  @Environment(\.isChildPressed) private var pressed
+
+  func body(content: Content) -> some View {
+    content
+      .compositingGroup()
+      .shadow(
+        color: shadow.color, radius: pressed ? shadow.radius * 0.4 : shadow.radius,
+        y: pressed ? shadow.y * 0.3 : shadow.y)
   }
 }
 
@@ -81,11 +101,8 @@ struct PillButtonStyle: ButtonStyle {
       .frame(minWidth: minWidth, minHeight: 104)
       .background(color, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
-      .scaleEffect(configuration.isPressed ? 0.96 : highlighted ? 1.06 : 1)
-      .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-      .onChange(of: configuration.isPressed) { _, pressed in
-        if pressed { SoundPlayer.shared.play(.tap) }
-      }
+      .scaleEffect(highlighted ? 1.06 : 1)
+      .childPress(configuration.isPressed)
   }
 }
 
@@ -98,10 +115,7 @@ struct ChildToolButton: View {
   var action: () -> Void
 
   var body: some View {
-    Button {
-      SoundPlayer.shared.play(.tap)
-      action()
-    } label: {
+    Button(action: action) {
       VStack(spacing: 6) {
         Image(systemName: systemImage).font(.system(size: 34, weight: .bold))
         Text(title).font(.ui(22, bold: true))
@@ -112,7 +126,7 @@ struct ChildToolButton: View {
       .background(color, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .scaleEffect(highlighted ? 1.08 : 1)
     .animation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true), value: highlighted)
   }

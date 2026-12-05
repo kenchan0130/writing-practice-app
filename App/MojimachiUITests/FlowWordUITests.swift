@@ -70,9 +70,10 @@ final class FlowWordUITests: MojimachiUITestCase {
     tap(button("おうち"), "おうち")
     tap(button("いえで かう いきもの"), "いえで かう いきもの")
     XCTAssertTrue(button("ねこ").waitForExistence(timeout: 10), "ことばのカードが出ない")
-    let flag = app.buttons["languageFlag"].firstMatch
-    XCTAssertTrue(flag.exists, "ABC の旗が出ない")
-    tap(flag, "ABC の旗")
+    let english = app.buttons["languageEn"].firstMatch
+    let japanese = app.buttons["languageJa"].firstMatch
+    XCTAssertTrue(english.exists, "ABC の切り替えが出ない")
+    tap(english, "ABC の切り替え")
     // おためしの cat は開いている。dog は影絵に鍵（名前は出さない）。
     XCTAssertTrue(button("cat").waitForExistence(timeout: 10), "cat のカードが出ない")
     XCTAssertFalse(button("ねこ").exists, "日本語のカードが残っている")
@@ -91,7 +92,7 @@ final class FlowWordUITests: MojimachiUITestCase {
     tap(button("もどる"), "書く画面の ←")
     // 英語のままで戻る。旗でもとの日本語へ。
     XCTAssertTrue(button("cat").waitForExistence(timeout: 10), "英語のカードへ戻らない")
-    tap(flag, "あいうの旗")
+    tap(japanese, "あいうの切り替え")
     XCTAssertTrue(button("ねこ").waitForExistence(timeout: 10), "日本語へ戻らない")
   }
 
@@ -101,6 +102,6 @@ final class FlowWordUITests: MojimachiUITestCase {
     tap(button("おうち"), "おうち")
     tap(button("ふく"), "ふく")
     XCTAssertTrue(button("ゆかた").waitForExistence(timeout: 10), "ことばのカードが出ない")
-    XCTAssertFalse(app.buttons["languageFlag"].exists, "英語のことばがないのに、旗が出ている")
+    XCTAssertFalse(app.buttons["languageEn"].exists, "英語のことばがないのに、切り替えが出ている")
   }
 }

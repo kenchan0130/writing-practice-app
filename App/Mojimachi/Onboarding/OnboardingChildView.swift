@@ -30,20 +30,30 @@ struct OnboardingChildView: View {
     nickname: ProgressStore.shared.currentProfile?.name ?? "")
 
   var body: some View {
-    VStack(spacing: 0) {
-      if step != .town {
-        HStack {
-          // 「←」で抜けられる（この起動のあいだは出さない。D101）。
-          BackButton(activity: activity) {
-            store.leaveChildOnboarding()
-            onFinish()
-          }
-          Spacer()
+    content
+      // 「←」は、ひとつ前の手順へ戻る（最初の手順と、まちには出さない。D101・D216）。
+      .overlay(alignment: .topLeading) {
+        if showsBack {
+          BackButton(activity: activity) { goBack() }
+            .padding(.leading, 32)
+            .padding(.top, 12)
+            .transition(Motion.overlayTransition)
         }
-        .padding(.horizontal, 32)
-        .padding(.top, 12)
       }
-      content
+      .animation(Motion.gentle, value: showsBack)
+  }
+
+  private var showsBack: Bool { step != .character && step != .town }
+
+  private func goBack() {
+    withAnimation(Motion.screen) {
+      switch step {
+      case .greeting: step = .character
+      case .letter: step = .greeting
+      case .theme: step = .letter
+      case .word: step = .theme
+      case .character, .town: break
+      }
     }
   }
 
@@ -51,22 +61,22 @@ struct OnboardingChildView: View {
   private var content: some View {
     switch step {
     case .character:
-      characterStep.overlay(alignment: .top) { CaptionBubble().padding(.top, 12) }
+      characterStep.overlay { CaptionBubble(onScreen: [VoiceLine.onboardingWho.text]) }
     case .greeting:
-      greetingStep.overlay(alignment: .top) { CaptionBubble().padding(.top, 12) }
+      greetingStep
     case .letter:
       WritingCanvasView(activity: activity, start: letter) {
-        withAnimation { step = .theme }
+        withAnimation(Motion.screen) { step = .theme }
       }
     case .theme:
-      themeStep.overlay(alignment: .top) { CaptionBubble().padding(.top, 12) }
+      themeStep.overlay { CaptionBubble(onScreen: [VoiceLine.onboardingLike.text]) }
     case .word:
       WordWritingView(activity: activity, start: word, locksWord: true) { _ in
-        withAnimation { step = .town }
+        withAnimation(Motion.screen) { step = .town }
       }
       .id(word)
     case .town:
-      townStep.overlay(alignment: .top) { CaptionBubble().padding(.top, 12) }
+      townStep.overlay { CaptionBubble(onScreen: []) }
     }
   }
 
@@ -82,8 +92,7 @@ struct OnboardingChildView: View {
         ForEach(MainCharacter.allCases, id: \.self) { character in
           Button {
             store.mainCharacter = character
-            SoundPlayer.shared.play(.tap)
-            withAnimation { step = .greeting }
+            withAnimation(Motion.screen) { step = .greeting }
           } label: {
             VStack(spacing: 16) {
               MainCharacterArt(character: character, size: 180)
@@ -94,7 +103,7 @@ struct OnboardingChildView: View {
             .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
             .softShadow()
           }
-          .buttonStyle(.plain)
+          .buttonStyle(.childPress)
           .accessibilityLabel(character.name)
           .accessibilityIdentifier("onboardingCharacter-\(character.rawValue)")
         }
@@ -111,7 +120,7 @@ struct OnboardingChildView: View {
     GreetingStep(
       character: store.mainCharacter, nickname: store.currentProfile?.displayName ?? ""
     ) {
-      withAnimation { step = .letter }
+      withAnimation(Motion.screen) { step = .letter }
     }
   }
 
@@ -129,10 +138,9 @@ struct OnboardingChildView: View {
       HStack(spacing: 32) {
         ForEach(Onboarding.themes, id: \.self) { theme in
           Button {
-            SoundPlayer.shared.play(.tap)
             kind = theme
             word = Onboarding.starterWord(for: theme)
-            withAnimation { step = .word }
+            withAnimation(Motion.screen) { step = .word }
           } label: {
             VStack(spacing: 16) {
               Image(systemName: Self.symbol(theme))
@@ -146,7 +154,7 @@ struct OnboardingChildView: View {
             .background(.white.opacity(0.85), in: .rect(cornerRadius: Theme.Radius.card))
             .softShadow()
           }
-          .buttonStyle(.plain)
+          .buttonStyle(.childPress)
           .accessibilityLabel(Self.title(theme))
           .accessibilityIdentifier("onboardingTheme-\(theme.rawValue)")
         }
@@ -237,23 +245,19 @@ private struct GreetingStep: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var waving = false
 
+  private var line: String {
+    VoicePlayer.shared.caption
+      ?? (nickname.isEmpty ? String(localized: "こんにちは！") : String(localized: "\(nickname)、こんにちは！"))
+  }
+
   var body: some View {
     VStack(spacing: 32) {
       Spacer()
-      Text(nickname.isEmpty ? "こんにちは！" : "\(nickname)、こんにちは！")
-        .font(.ui(52, bold: true))
-        .foregroundStyle(Theme.ink)
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 40)
-        .padding(.vertical, 24)
-        .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
-        .overlay(alignment: .bottom) {
-          Image(systemName: "arrowtriangle.down.fill")
-            .foregroundStyle(.white)
-            .offset(y: 16)
-        }
-        .softShadow()
-        .accessibilityIdentifier("onboardingGreeting")
+      // 声の字幕は、この吹き出しに入れる（D216）。
+      SpeechBubble(tail: .down, tilt: -2, popKey: line, horizontalPadding: 40, verticalPadding: 24) {
+        Text(line).font(.ui(52, bold: true))
+      }
+      .accessibilityIdentifier("onboardingGreeting")
       HStack(spacing: 8) {
         MainCharacterArt(character: character, size: 280, pose: .wave)
         Image(systemName: "hand.wave.fill")

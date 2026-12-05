@@ -89,8 +89,8 @@ struct WordWritingView: View {
       .padding(.top, 12)
     }
     .defersSystemGestures(on: .all)
-    // 字幕は、「←」の段と声の段をおおわないよう、書く場所の上に出す（D210）。
-    .overlay(alignment: .top) { CaptionBubble().padding(.top, 150) }
+    // 字幕は、「←」の段と声の段をおおわないよう、書く場所の上に出す（D210）。ことばが画面に出ているので、同じ字幕は出さない（D216）。
+    .overlay { CaptionBubble(onScreen: [model.word], top: 150) }
     .onAppear {
       // ことばを1回だけ言う。あとは、声のボタンを押したときだけ（D209）。
       model.announceWord()
@@ -421,7 +421,7 @@ private struct SmallPraise: View {
     .softShadow()
     .scaleEffect(appeared ? 1 : 0.5)
     .opacity(appeared ? 1 : 0)
-    .onAppear { withAnimation(.spring(duration: 0.35, bounce: 0.4)) { appeared = true } }
+    .onAppear { withAnimation(Motion.pop) { appeared = true } }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }

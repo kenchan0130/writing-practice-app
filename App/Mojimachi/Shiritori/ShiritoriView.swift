@@ -25,11 +25,13 @@ struct ShiritoriView: View {
       let wide = proxy.size.width > 900
       ScrollView {
         VStack(spacing: 28) {
-          HStack(alignment: .center, spacing: 24) {
+          HStack(alignment: .center, spacing: 8) {
             MainCharacterArt(character: character, size: wide ? 240 : 190, pose: pose)
             speech
           }
           .frame(maxWidth: .infinity)
+          // 左上の「←」（ContentView が重ねる）をよける。
+          .padding(.leading, BackButton.slot)
           if round.isOver {
             endPanel
           } else {
@@ -44,6 +46,7 @@ struct ShiritoriView: View {
       }
     }
     .overlay { if round.outcome == .characterGaveUp { WinConfetti() } }
+    .overlay { CaptionBubble(onScreen: onScreenLines) }
     .onAppear { store.send(.appeared(pool)) }
     // 番が進むたびに、声を順に言う（取り消されたらそこで止まる）。
     .task(id: store.turn) { await speak() }
@@ -66,12 +69,16 @@ struct ShiritoriView: View {
   private var speech: some View {
     switch round.outcome {
     case .characterGaveUp?:
-      bubble { Text(VoiceLine.shiritoriGiveUp.text).font(.ui(40, bold: true)) }
+      bubble(popKey: VoiceLine.shiritoriGiveUp.text) {
+        Text(VoiceLine.shiritoriGiveUp.text).font(.ui(40, bold: true))
+      }
     case .finished?:
-      bubble { Text(VoiceLine.shiritoriEnd.text).font(.ui(34, bold: true)) }
+      bubble(popKey: VoiceLine.shiritoriEnd.text) {
+        Text(VoiceLine.shiritoriEnd.text).font(.ui(34, bold: true))
+      }
     case nil:
       if let word = round.characterWord {
-        bubble {
+        bubble(popKey: word) {
           HStack(spacing: 16) {
             Image(WordArt.assetName(for: word)).resizable().scaledToFit()
               .frame(width: 120, height: 120)
@@ -89,16 +96,22 @@ struct ShiritoriView: View {
     }
   }
 
-  private func bubble<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-    content()
-      .foregroundStyle(Theme.ink)
-      .multilineTextAlignment(.leading)
-      .padding(.horizontal, 28)
-      .padding(.vertical, 20)
-      .frame(minHeight: 104)
-      .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).stroke(Theme.accent, lineWidth: 4))
-      .softShadow()
+  /// 画面に出ている文。同じ字幕は出さない（D216）。
+  private var onScreenLines: [String] {
+    [
+      VoiceLine.shiritoriGiveUp.text, VoiceLine.shiritoriEnd.text, VoiceLine.shiritoriKore.text,
+      VoiceLine.shiritoriYourTurn.text, VoiceLine.shiritoriWin.text,
+    ] + (round.characterWord.map { [$0] } ?? [])
+  }
+
+  /// キャラクターの吹き出し（しっぽはキャラクターのほうへ。D216）。
+  private func bubble<Content: View>(
+    popKey: String, @ViewBuilder _ content: @escaping () -> Content
+  ) -> some View {
+    SpeechBubble(tail: .left, tilt: -1, popKey: popKey, verticalPadding: 20) {
+      content().multilineTextAlignment(.leading)
+    }
+    .frame(minHeight: 104)
   }
 
   /// 子どもの番: 3枚の候補。
@@ -225,7 +238,6 @@ private struct ShiritoriCard: View {
 
   var body: some View {
     Button {
-      SoundPlayer.shared.play(.tap)
       action()
     } label: {
       VStack(spacing: 8) {
@@ -261,7 +273,7 @@ private struct ShiritoriCard: View {
       }
       .softShadow()
     }
-    .buttonStyle(.plain)
+    .buttonStyle(.childPress)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(word.isLocked ? "ねむっている ことば" : word.text)
     .accessibilityAddTraits(.isButton)
