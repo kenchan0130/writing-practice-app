@@ -27,6 +27,12 @@ final class OnboardingUITests: XCTestCase {
     let nickname = app.textFields["onboardingNickname"]
     tap(nickname, "呼び名の欄")
     nickname.typeText("そら")
+    // キーボードは下のボタンの上に出るので、欄の外を押して閉じる（D208）。
+    tap(app.staticTexts["おとなのひとと いっしょに はじめてね"], "欄の外（キーボードを閉じる）")
+    // 利き手は左右の順に並ぶカード（左手が左）。
+    XCTAssertLessThan(
+      app.buttons["onboardingHand-left"].frame.minX, app.buttons["onboardingHand-right"].frame.minX)
+    tap(app.buttons["onboardingHand-left"], "左手のカード")
     tap(app.buttons["onboardingNext"], "次へ（プロフィール）")
 
     // 2 判定のきびしさ（動かさなければ「はじめて」）

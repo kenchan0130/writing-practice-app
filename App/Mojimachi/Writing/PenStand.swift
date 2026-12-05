@@ -14,35 +14,42 @@ extension PenColor {
   }
 }
 
-/// 書く画面の隅のペン立て（D88）。押すと8色から選べる。押せる部分は 2cm 角以上（D101）。
-struct PenStandButton: View {
+/// ペンの色を変えるボタン（D88・D210）。「ペンたて」の文字はやめ、いまの色のペンの絵だけにした。
+/// 押すと、ボタンのそばに8色の吹き出し（ポップオーバー）が開く。押せる部分は 104pt 角（D101）。
+struct PenButton: View {
+  @State private var isOpen = false
+
   var body: some View {
     let store = ProgressStore.shared
     Button {
-      PopPresenter.shared.show(id: "penPicker", dismissesOnBackdrop: true) {
-        PenColorPicker(
-          title: "ペンの いろを えらぼう",
-          onClose: {
-            PopPresenter.shared.dismiss(id: "penPicker")
-          }
-        ) { color in
-          store.setPenColor(color)
-          PopPresenter.shared.dismiss(id: "penPicker")
-        }
-      }
+      isOpen = true
     } label: {
-      VStack(spacing: 4) {
-        Image(systemName: "pencil.tip")
-          .font(.system(size: 40, weight: .bold))
+      ZStack {
+        Image(systemName: "pencil")
+          .font(.system(size: 44, weight: .bold))
           .foregroundStyle(store.penColor.color)
-        Text("ペンたて").font(.ui(14, bold: true))
+        // いまの色の丸（ペンの絵だけだと、白や黒の色が分かりにくい）。
+        Circle().fill(store.penColor.color)
+          .frame(width: 26, height: 26)
+          .overlay(Circle().stroke(.white, lineWidth: 3))
+          .shadow(radius: 1)
+          .offset(x: 26, y: 26)
       }
-      .frame(minWidth: 112, minHeight: 112)
+      .frame(width: 104, height: 104)
+      .background(Color.white.opacity(0.95), in: .rect(cornerRadius: 28))
+      .overlay(RoundedRectangle(cornerRadius: 28).stroke(Theme.inkSoft.opacity(0.25), lineWidth: 2))
     }
     .buttonStyle(.plain)
-    .background(Color.white.opacity(0.85), in: .rect(cornerRadius: 24))
-    .softShadow()
-    .accessibilityLabel("ペンたて")
+    .popover(isPresented: $isOpen, arrowEdge: .top) {
+      PenColorPicker(title: "ペンの いろを えらぼう", onClose: nil) { color in
+        store.setPenColor(color)
+        isOpen = false
+      }
+      .padding(28)
+      .presentationCompactAdaptation(.popover)
+    }
+    .accessibilityLabel("ペンの いろ")
+    .accessibilityIdentifier("penButton")
   }
 }
 
@@ -88,9 +95,4 @@ struct PenColorPicker: View {
       }
     }
   }
-}
-
-/// ペン立てを置く隅（利き手の反対側）。
-func penStandAlignment() -> Alignment {
-  ProgressStore.shared.currentProfile?.handedness == .left ? .bottomTrailing : .bottomLeading
 }

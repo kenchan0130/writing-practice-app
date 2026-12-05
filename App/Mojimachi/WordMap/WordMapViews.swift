@@ -131,12 +131,17 @@ struct CardGrid<Item: Identifiable, Content: View>: View {
 
 struct Heading: View {
   var text: String
+  /// 左上の「←」と同じ段に置く（まちの地図・テーマ・ことばのカード。D210）。
+  var besideBack = false
   var body: some View {
     Text(text)
       .font(.ui(40, bold: true))
       .foregroundStyle(Theme.ink)
       .multilineTextAlignment(.center)
-      .padding(.top, 4)
+      // 左上の「←」（104pt）と同じ段に置く。「←」と重ならないよう、左右をあける（D210）。
+      .padding(.horizontal, besideBack ? 120 : 0)
+      .padding(.top, besideBack ? 0 : 4)
+      .frame(maxWidth: .infinity, minHeight: besideBack ? 104 : nil)
       .accessibilityAddTraits(.isHeader)
   }
 }
@@ -153,21 +158,25 @@ struct PlacesView: View {
 
   var body: some View {
     let places = WordArt.index.places
-    GeometryReader { proxy in
-      let layout = cardLayout(count: places.count, width: proxy.size.width, maxSize: 380)
-      ScrollView {
-        VStack(spacing: 24) {
-          Heading(text: String(localized: "どこに いく？"))
-          CardGrid(items: places, columns: layout.columns, size: layout.size) { place in
-            PictureCard(
-              asset: "place-\(place.id)", title: place.name, color: PlaceStyle.color(place.id),
-              size: layout.size, font: .ui(34, bold: true)
-            ) { onSelect(place) }
+    // 見出しの段（「←」と同じ高さ）は、スクロールの外に固定する。カードが「←」の下を通らない。
+    VStack(spacing: 0) {
+      Heading(text: String(localized: "どこに いく？"), besideBack: true)
+        .padding(.top, 12)
+      GeometryReader { proxy in
+        let layout = cardLayout(count: places.count, width: proxy.size.width, maxSize: 380)
+        ScrollView {
+          VStack(spacing: 24) {
+            CardGrid(items: places, columns: layout.columns, size: layout.size) { place in
+              PictureCard(
+                asset: "place-\(place.id)", title: place.name, color: PlaceStyle.color(place.id),
+                size: layout.size, font: .ui(34, bold: true)
+              ) { onSelect(place) }
+            }
           }
+          .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
+          .padding(.vertical, 12)
+          .padding(.bottom, 24)
         }
-        .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
-        .padding(.vertical, 12)
-        .padding(.bottom, 24)
       }
     }
     .safeAreaInset(edge: .bottom) { WordMapBand(onShiritori: onShiritori, onZukan: onZukan) }
@@ -182,9 +191,12 @@ private struct WordMapBand: View {
   var body: some View {
     HStack(spacing: 24) {
       BandButton(
-        title: String(localized: "しりとり"), character: ProgressStore.shared.mainCharacter, color: Theme.pink,
+        title: String(localized: "しりとり"), character: ProgressStore.shared.mainCharacter,
+        color: Theme.pink,
         action: onShiritori)
-      BandButton(title: String(localized: "ずかん"), systemImage: "book.fill", color: Theme.green, action: onZukan)
+      BandButton(
+        title: String(localized: "ずかん"), systemImage: "book.fill", color: Theme.green,
+        action: onZukan)
     }
     .padding(.horizontal, 32)
     .padding(.vertical, 12)
@@ -246,37 +258,41 @@ struct ThemesView: View {
 
   var body: some View {
     let themes = WordArt.index.themes(in: place)
-    GeometryReader { proxy in
-      let layout = cardLayout(count: themes.count, width: proxy.size.width, maxSize: 320)
-      ScrollView {
-        VStack(spacing: 24) {
-          Heading(text: place.name)
-          if themes.contains(where: { $0.row != nil }) {
-            // 広い画面では、2列を横に並べて、スクロールしなくても見えるようにする。
-            let wide = proxy.size.width > 1000
-            let rows = HouseRow.allCases.filter { row in themes.contains { $0.row == row } }
-            let groupWidth =
-              wide ? proxy.size.width / CGFloat(max(rows.count, 1)) : proxy.size.width
-            let group = ForEach(rows, id: \.self) { row in
-              let inRow = themes.filter { $0.row == row }
-              VStack(spacing: 16) {
-                Text(row.name).font(.ui(30, bold: true)).foregroundStyle(Theme.inkSoft)
-                grid(inRow, layout: cardLayout(count: inRow.count, width: groupWidth, maxSize: 320))
+    VStack(spacing: 0) {
+      Heading(text: place.name, besideBack: true)
+        .padding(.top, 12)
+      GeometryReader { proxy in
+        let layout = cardLayout(count: themes.count, width: proxy.size.width, maxSize: 320)
+        ScrollView {
+          VStack(spacing: 24) {
+            if themes.contains(where: { $0.row != nil }) {
+              // 広い画面では、2列を横に並べて、スクロールしなくても見えるようにする。
+              let wide = proxy.size.width > 1000
+              let rows = HouseRow.allCases.filter { row in themes.contains { $0.row == row } }
+              let groupWidth =
+                wide ? proxy.size.width / CGFloat(max(rows.count, 1)) : proxy.size.width
+              let group = ForEach(rows, id: \.self) { row in
+                let inRow = themes.filter { $0.row == row }
+                VStack(spacing: 16) {
+                  Text(row.name).font(.ui(30, bold: true)).foregroundStyle(Theme.inkSoft)
+                  grid(
+                    inRow, layout: cardLayout(count: inRow.count, width: groupWidth, maxSize: 320))
+                }
+                .frame(maxWidth: .infinity, alignment: .top)
               }
-              .frame(maxWidth: .infinity, alignment: .top)
-            }
-            if wide {
-              HStack(alignment: .top, spacing: 0) { group }
+              if wide {
+                HStack(alignment: .top, spacing: 0) { group }
+              } else {
+                VStack(spacing: 24) { group }
+              }
             } else {
-              VStack(spacing: 24) { group }
+              grid(themes, layout: layout)
             }
-          } else {
-            grid(themes, layout: layout)
           }
+          .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
+          .padding(.vertical, 12)
+          .padding(.bottom, 24)
         }
-        .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
-        .padding(.vertical, 12)
-        .padding(.bottom, 24)
       }
     }
   }
@@ -320,35 +336,39 @@ struct WordCardsView: View {
     let texts = showsEnglish ? index.englishWords(in: theme) : index.words(in: theme)
     let words = texts.map(Word.init)
     let entitlements = purchases.entitlements
-    GeometryReader { proxy in
-      let layout = cardLayout(count: words.count, width: proxy.size.width, maxSize: 280)
-      ScrollView {
-        VStack(spacing: 24) {
-          ZStack {
-            Heading(text: theme.name)
-            if hasEnglish {
-              HStack {
-                Spacer()
-                LanguageFlag(english: showsEnglish) { english.toggle() }
-              }
-            }
-          }
-          CardGrid(items: words, columns: layout.columns, size: layout.size) { word in
-            let lock = WordAccess.lockedScript(of: word.text, entitlements: entitlements)
-            PictureCard(
-              asset: WordArt.assetName(for: word.text), title: word.text,
-              color: PlaceStyle.color(theme.placeID), size: layout.size, font: .learning(40),
-              locked: lock != nil
-            ) {
-              if let lock { onLocked(lock) } else { onSelect(word.text) }
-            }
-            .accessibilityIdentifier("wordCard-\(word.text)")
+    VStack(spacing: 0) {
+      ZStack {
+        Heading(text: theme.name, besideBack: true)
+        if hasEnglish {
+          HStack {
+            Spacer()
+            LanguageFlag(english: showsEnglish) { english.toggle() }
           }
         }
-        .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
-        .padding(.vertical, 12)
-        .padding(.bottom, 24)
-        .padding(.horizontal, 24)
+      }
+      .padding(.top, 12)
+      .padding(.horizontal, 24)
+      GeometryReader { proxy in
+        let layout = cardLayout(count: words.count, width: proxy.size.width, maxSize: 280)
+        ScrollView {
+          VStack(spacing: 24) {
+            CardGrid(items: words, columns: layout.columns, size: layout.size) { word in
+              let lock = WordAccess.lockedScript(of: word.text, entitlements: entitlements)
+              PictureCard(
+                asset: WordArt.assetName(for: word.text), title: word.text,
+                color: PlaceStyle.color(theme.placeID), size: layout.size, font: .learning(40),
+                locked: lock != nil
+              ) {
+                if let lock { onLocked(lock) } else { onSelect(word.text) }
+              }
+              .accessibilityIdentifier("wordCard-\(word.text)")
+            }
+          }
+          .frame(maxWidth: .infinity, minHeight: proxy.size.height - 36)
+          .padding(.vertical, 12)
+          .padding(.bottom, 24)
+          .padding(.horizontal, 24)
+        }
       }
     }
   }

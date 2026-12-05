@@ -16,10 +16,12 @@ struct OnboardingAdultView: View {
 
   @Bindable private var store = ProgressStore.shared
   @State private var page = Page.profile
-  @State private var profile: Profile = ProgressStore.shared.currentProfile
+  @State private var profile: Profile =
+    ProgressStore.shared.currentProfile
     ?? Profile(name: "", face: ProgressStore.faces[0])
   /// 「次へ」で呼び名などを決めた。保存は、iCloud の選び方を決めたあと（「はじめる」）にする（D194）。
   @State private var profileConfirmed = false
+  @FocusState private var nicknameFocused: Bool
 
   var body: some View {
     VStack(spacing: 0) {
@@ -40,12 +42,17 @@ struct OnboardingAdultView: View {
         .padding(.vertical, 24)
       }
       .scrollBounceBehavior(.basedOnSize)
+      .scrollDismissesKeyboard(.immediately)
       buttons
         .frame(maxWidth: 680)
         .padding(.horizontal, 32)
         .padding(.bottom, 32)
     }
     .foregroundStyle(Theme.ink)
+    // キーボードが出ても、下のボタンは動かさない（ほかの部分と重ならないように。D208）。
+    .ignoresSafeArea(.keyboard, edges: .bottom)
+    .contentShape(Rectangle())
+    .onTapGesture { nicknameFocused = false }
   }
 
   // MARK: - 進み具合
@@ -75,53 +82,106 @@ struct OnboardingAdultView: View {
       }
       VStack(alignment: .leading, spacing: 12) {
         Text("呼び名").font(.headline)
-        TextField("ひらがなで（例: ゆうと）", text: $profile.name)
-          .textFieldStyle(.roundedBorder)
-          .font(.title3)
-          .autocorrectionDisabled()
-          .accessibilityIdentifier("onboardingNickname")
-        Picker("呼び名の敬称", selection: $profile.honorific) {
+        TextField(
+          "", text: $profile.name,
+          prompt: Text("ひらがなで（例: ゆうと）").foregroundStyle(Theme.inkSoft)
+        )
+        .font(.ui(30, bold: true))
+        .padding(.horizontal, 20)
+        .frame(height: 68)
+        .background(Color.white, in: RoundedRectangle(cornerRadius: Theme.Radius.cell))
+        .overlay {
+          RoundedRectangle(cornerRadius: Theme.Radius.cell)
+            .stroke(
+              nicknameFocused ? Theme.accent : Theme.ink.opacity(0.45),
+              lineWidth: nicknameFocused ? 4 : 2)
+        }
+        .focused($nicknameFocused)
+        .submitLabel(.done)
+        .onSubmit { nicknameFocused = false }
+        .autocorrectionDisabled()
+        .accessibilityLabel("呼び名")
+        .accessibilityIdentifier("onboardingNickname")
+        HStack(spacing: 12) {
           ForEach(Profile.Honorific.allCases, id: \.self) { honorific in
-            Text(honorific == .none ? String(localized: "なし") : honorific.suffix).tag(honorific)
+            honorificPill(honorific)
           }
         }
-        .pickerStyle(.segmented)
         if !profile.displayName.isEmpty {
           Text("画面では「\(profile.displayName)」と出ます（声では読みません）。")
             .font(.footnote).foregroundStyle(.secondary)
         }
       }
       VStack(alignment: .leading, spacing: 12) {
-        Text("顔").font(.headline)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: 12)], spacing: 12) {
-          ForEach(ProgressStore.faces, id: \.self) { face in
-            Button {
-              profile.face = face
-            } label: {
-              ProfileFace(face: face, size: 64)
-                .overlay {
-                  if profile.face == face {
-                    Circle().stroke(Theme.accent, lineWidth: 5).padding(-4)
-                  }
-                }
-                .frame(width: 76, height: 76)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(ProfileFace.name(face))
-            .accessibilityAddTraits(profile.face == face ? .isSelected : [])
-          }
-        }
-      }
-      VStack(alignment: .leading, spacing: 12) {
         Text("利き手").font(.headline)
-        Picker("利き手", selection: $profile.handedness) {
-          Text("右").tag(Profile.Handedness.right)
-          Text("左").tag(Profile.Handedness.left)
+        HStack(spacing: 16) {
+          handCard(.left, title: String(localized: "左手"))
+          handCard(.right, title: String(localized: "右手"))
         }
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("onboardingHandedness")
       }
     }
+  }
+
+  /// 呼び名の敬称（くん・ちゃん・さん・なし）のボタン（D208）。
+  private func honorificPill(_ honorific: Profile.Honorific) -> some View {
+    let selected = profile.honorific == honorific
+    let title = honorific == .none ? String(localized: "なし") : honorific.suffix
+    return Button {
+      profile.honorific = honorific
+      nicknameFocused = false
+    } label: {
+      Text(title)
+        .font(.ui(24, bold: true))
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .foregroundStyle(selected ? Color.white : Theme.ink)
+        .background(
+          selected ? Theme.accent : Color.white,
+          in: RoundedRectangle(cornerRadius: Theme.Radius.cell)
+        )
+        .overlay {
+          RoundedRectangle(cornerRadius: Theme.Radius.cell)
+            .stroke(selected ? Theme.accent : Theme.ink.opacity(0.35), lineWidth: selected ? 4 : 2)
+        }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
+    .accessibilityAddTraits(selected ? .isSelected : [])
+  }
+
+  /// 利き手のカード。左手を左に、右手を右に置く（D208）。
+  private func handCard(_ hand: Profile.Handedness, title: String) -> some View {
+    let selected = profile.handedness == hand
+    return Button {
+      profile.handedness = hand
+      nicknameFocused = false
+    } label: {
+      VStack(spacing: 8) {
+        Image(systemName: "hand.raised.fill")
+          .font(.system(size: 56))
+          .scaleEffect(x: hand == .left ? -1 : 1, y: 1)
+        Text(title).font(.ui(24, bold: true))
+      }
+      .frame(maxWidth: .infinity, minHeight: 130)
+      .foregroundStyle(selected ? Color.white : Theme.ink)
+      .background(
+        selected ? Theme.accent : Color.white,
+        in: RoundedRectangle(cornerRadius: Theme.Radius.cell)
+      )
+      .overlay {
+        RoundedRectangle(cornerRadius: Theme.Radius.cell)
+          .stroke(selected ? Theme.accent : Theme.ink.opacity(0.35), lineWidth: selected ? 4 : 2)
+      }
+      .overlay(alignment: .topTrailing) {
+        if selected {
+          Image(systemName: "checkmark.circle.fill")
+            .font(.title2).foregroundStyle(.white).padding(10)
+        }
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
+    .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityIdentifier("onboardingHand-\(hand == .left ? "left" : "right")")
   }
 
   // MARK: - 2 判定のきびしさ
@@ -266,14 +326,14 @@ struct OnboardingAdultView: View {
           .buttonStyle(.borderedProminent)
           .controlSize(.extraLarge)
           .tint(Theme.accent)
-        .foregroundStyle(.white)
+          .foregroundStyle(.white)
           .accessibilityIdentifier("onboardingNext")
       case .parentArea:
         Button("次へ") { move(by: 1) }
           .buttonStyle(.borderedProminent)
           .controlSize(.extraLarge)
           .tint(Theme.accent)
-        .foregroundStyle(.white)
+          .foregroundStyle(.white)
           .accessibilityIdentifier("onboardingNext")
       case .handoff:
         Button("はじめる") {

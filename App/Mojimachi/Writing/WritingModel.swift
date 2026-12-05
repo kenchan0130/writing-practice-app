@@ -93,11 +93,19 @@ final class WritingModel {
   private let store = ProgressStore.shared
   private var judgeTask: Task<Void, Never>?
   private var animationTask: Task<Void, Never>?
+  /// 「みる」ボタンで書き順を見せ始めた時刻（どのステップでも押せる。D211）。見せていないときは nil。
+  private(set) var watchStart: Date?
+  private var watchTask: Task<Void, Never>?
+  /// 指が着いたとき、書けない場面だった接触（最後に着いてから、次に着くまで）。
+  private var ignoresTouch = false
 
-  /// ① で1画を描く秒数と、画のあいだの秒数。
-  /// 1画のアニメーションの時間（保護者用の画面の「お手本の速さ」で変わる）。
-  static var strokeAnimationDuration: Double { 0.9 * ProgressStore.shared.modelSpeed.factor }
-  static let strokeAnimationGap = 0.3
+  /// 字の声（字を言う・止める）。確かめるために差し替えられる（D209）。
+  var speakLetter: (String) -> Void = { VoicePlayer.shared.speak($0) }
+  var stopVoice: () -> Void = { VoicePlayer.shared.stop() }
+  /// 画面を出るとき: この画面が言った声だけを止める（次の画面の声を切らない）。
+  var stopOwnVoice: (Set<String>) -> Void = { VoicePlayer.shared.stop(ifSpeaking: $0) }
+  /// この画面が言った文。
+  private var spokenTexts: Set<String> = []
 
   /// はじめての流れの最初の1字（D23・D46）。「みる → なぞる」だけで終え、ごほうびのあとに呼ぶ。
   private let onboardingFinish: (@MainActor () -> Void)?
@@ -124,6 +132,7 @@ final class WritingModel {
       characterIndex = sequence.firstIndex(of: start) ?? 0
     }
     loadCharacter()
+    // 声は、画面に入ったとき（`announceLetter()`）と、字が変わったときだけ。ここでは出さない（D209）。
   }
 
   var step: PracticeStep? { flow?.step }
@@ -131,20 +140,66 @@ final class WritingModel {
   /// 次の字（鍵のかかった字は飛ばす。D154）。
   func nextCharacter() {
     characterIndex = (characterIndex + 1) % sequence.count
-    loadCharacter()
+    switchedLetter()
   }
 
   /// 前の字。
   func previousCharacter() {
     characterIndex = (characterIndex - 1 + sequence.count) % sequence.count
+    switchedLetter()
+  }
+
+  /// 字を変えた: 前の字の声と、予定していた動きを止めて、新しい字を1回だけ言う（D209）。
+  private func switchedLetter() {
+    stopVoice()
     loadCharacter()
+    announceLetter()
+  }
+
+  /// いまの字を言う。画面に入ったとき、字が変わったとき、スピーカーのボタンを押したときだけ（D209）。
+  func announceLetter() {
+    guard let char = character?.char else { return }
+    spokenTexts.insert(char)
+    speakLetter(char)
+  }
+
+  /// 画面を出ているとき: 声と、予定していた動きを止める（D209）。
+  func stopAll() {
+    stopOwnVoice(spokenTexts)
+    cancelAutoAdvance()
+    judgeTask?.cancel()
+    animationTask?.cancel()
+    watchTask?.cancel()
+    replayTask?.cancel()
+  }
+
+  /// 「みる」（どのステップでも。D211）。書き順のアニメーションをもう一度見せる。書いた線と進み具合は変えない。
+  /// ① みる の アニメーションが動いているあいだは、同じものを見せているので、押しても何もしない。
+  var canWatch: Bool { step != .miru && finishedRating == nil }
+
+  func watch() {
+    guard canWatch, let count = character?.strokes.count else { return }
+    cancelAutoAdvance()
+    judgeTask?.cancel()
+    highlightsDone = false
+    let start = Date()
+    watchStart = start
+    watchTask?.cancel()
+    let total = CanvasDrawing.watchTotal(strokeCount: count) + 0.3
+    watchTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(total))
+      guard !Task.isCancelled else { return }
+      self?.watchStart = nil
+      self?.scheduleJudge()
+    }
   }
 
   /// その字へ移る（パネルの行の表から。D154）。鍵のかかった字は移らない。
   func jump(to char: Character) {
     guard let index = sequence.firstIndex(of: char) else { return }
+    guard index != characterIndex else { return }
     characterIndex = index
-    loadCharacter()
+    switchedLetter()
   }
 
   /// その字に鍵がかかっているか（おためしの字は開いている。D90・D94）。
@@ -320,6 +375,9 @@ final class WritingModel {
   private func loadCharacter() {
     judgeTask?.cancel()
     animationTask?.cancel()
+    watchTask?.cancel()
+    watchStart = nil
+    replayTask?.cancel()
     cancelAutoAdvance()
     showsCelebration = false
     appleCount = 0
@@ -351,8 +409,7 @@ final class WritingModel {
   private func startAnimation() {
     guard let count = character?.strokes.count else { return }
     animationStart = Date()
-    if let char = character?.char { VoicePlayer.shared.speak(char) }
-    let total = Double(count) * (Self.strokeAnimationDuration + Self.strokeAnimationGap)
+    let total = CanvasDrawing.watchTotal(strokeCount: count)
     animationTask = Task { [weak self] in
       try? await Task.sleep(for: .seconds(total))
       guard !Task.isCancelled, let self else { return }
@@ -377,7 +434,10 @@ final class WritingModel {
     replayTask = Task { [weak self] in
       if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
       guard !Task.isCancelled else { return }
-      if let line { VoicePlayer.shared.speak(line) }
+      if let line {
+        self?.spokenTexts.insert(line.text)
+        VoicePlayer.shared.speak(line)
+      }
       try? await Task.sleep(for: .seconds(ModelReplay.duration + 0.3))
       guard !Task.isCancelled else { return }
       self?.replay = nil
@@ -561,7 +621,13 @@ final class WritingModel {
 
   func handle(_ event: StrokeInputEvent, convert: (CGPoint) -> CGPoint) {
     activity.track(event)
-    guard let step, step != .miru, finishedRating == nil else { return }
+    // 「みる」を見せているあいだに指が着いた接触は、見せ終わっても、指を離すまで（次の着くまで）書きに入れない。
+    if case .began = event {
+      ignoresTouch = step == nil || step == .miru || finishedRating != nil || watchStart != nil
+    }
+    guard !ignoresTouch, let step, step != .miru, finishedRating == nil, watchStart == nil else {
+      return
+    }
     if case .began = event {
       judgeTask?.cancel()
       highlightsDone = false

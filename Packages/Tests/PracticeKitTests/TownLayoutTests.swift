@@ -375,3 +375,22 @@ struct TownLayoutTests {
     #expect(TownLayout.backdrop(spots, avoiding: []) == spots)
   }
 }
+
+@Suite("まちの中の、キャラクターのいえ（D213）")
+struct TownHouseTests {
+  @Test("いえの場所は、こうえんの右・陸のまちの左。ステッカーの数え始めは変わらない")
+  func houseZone() {
+    let plain = TownLayout.make(roles: [], screenWidth: 1000, objectWidth: 160)
+    #expect(plain.house.minX == plain.house.maxX)
+    #expect(plain.worldWidth == 1500)
+    let withHouse = TownLayout.make(
+      roles: [], playthings: 2, screenWidth: 1000, objectWidth: 160, houseWidth: 400)
+    #expect(withHouse.house.minX == 900 && withHouse.house.maxX == 1300)
+    #expect(withHouse.house.centerX == 1100)
+    #expect(withHouse.landMinX == 1300)
+    #expect(withHouse.stickerOriginX == 900)
+    #expect(withHouse.worldWidth == 1300 + 1500)
+    let noPark = TownLayout.make(roles: [], screenWidth: 1000, objectWidth: 160, houseWidth: 400)
+    #expect(noPark.house.minX == 0 && noPark.landMinX == 400 && noPark.stickerOriginX == 0)
+  }
+}

@@ -29,9 +29,12 @@ final class FlowWordUITests: MojimachiUITestCase {
     let header = app.descendants(matching: .any)["wordHeader"].firstMatch
     XCTAssertTrue(header.waitForExistence(timeout: 10), "書く画面が出ない")
     XCTAssertEqual(header.label, "いぬ")
-    // 選べるのは、このテーマのことばだけ。
-    XCTAssertTrue(button("ねこ").exists)
+    // ことばを選ぶ帯は、書く画面には置かない（D210）。ことばを聞く・書き順を見る・ペンの色のボタンはある。
+    XCTAssertFalse(button("ねこ").exists, "書く画面に、ことばを選ぶ帯が残っている")
     XCTAssertFalse(button("くま").exists, "別のテーマのことばが出ている")
+    XCTAssertTrue(button("きく").exists, "声のボタンが出ない")
+    XCTAssertTrue(button("みる").exists, "みる のボタンが出ない")
+    XCTAssertTrue(button("ペンの いろ").exists, "ペンの色のボタンが出ない")
     // 「←」で、ことばのカード → テーマ → まちの地図 → ホーム。
     tap(button("もどる"), "書く画面の ←")
     XCTAssertTrue(button("ねこ").waitForExistence(timeout: 10), "ことばのカードへ戻らない")

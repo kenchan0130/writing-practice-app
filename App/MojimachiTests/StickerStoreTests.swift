@@ -14,19 +14,19 @@ struct StickerStoreTests {
     return ProgressStore(records: RecordStore(url: nil, defaults: defaults), defaults: defaults)
   }
 
-  /// きょうの字を `count` 字、書いたことにする。
+  /// きょうの字を `count` 字、書き終えたことにする（④ じぶんで に合格した記録が、字1つ。D214）。
   private func practice(_ store: ProgressStore, count: Int, now: Date) {
     for index in 0..<count {
       store.record(
-        CharacterRecord(date: now, characterID: "hira.\(index)", stage: .nazoru, passed: true))
+        CharacterRecord(date: now, characterID: "hira.\(index)", stage: .jibunde, passed: true))
     }
   }
 
-  @Test("目標に届くと あけられる。あけると ステッカーが1枚増え、その日は もう あけられない")
-  func opensOncePerGoalDay() throws {
+  @Test("字を 5字書くと あけられる。あけると ステッカーが1枚増え、その日は もう あけられない")
+  func opensPerFiveLetters() throws {
     let store = makeStore()
     let now = Date()
-    let goal = store.currentProfile?.dailyGoal ?? 5
+    let goal = StickerBook.lettersPerBox
     #expect(store.treatBoxState(now: now) == .notYet)
     #expect(store.openTreatBox(now: now) == nil)
     practice(store, count: goal - 1, now: now)
@@ -41,11 +41,26 @@ struct StickerStoreTests {
     #expect(store.stickers.count == 1)
   }
 
-  @Test("次の日に目標に届けば、また あけられる。まだ持っていないステッカーが出る")
+  @Test("1字を ②③④ と通っても、1字として数える")
+  func oneLetterCountsOnce() {
+    let store = makeStore()
+    let now = Date()
+    for index in 0..<StickerBook.lettersPerBox {
+      let stages: [CharacterRecord.Stage] = index < 2 ? [.nazoru, .usuku, .jibunde] : [.nazoru]
+      for stage in stages {
+        store.record(
+          CharacterRecord(date: now, characterID: "hira.\(index)", stage: stage, passed: true))
+      }
+    }
+    // 2字は ②③④、残りの 3字は ② だけ: 書き終えたのは 2字。
+    #expect(store.treatBoxState(now: now) == .notYet)
+  }
+
+  @Test("次の日に 5字書けば、また あけられる。まだ持っていないステッカーが出る")
   func nextDayGivesANewSticker() throws {
     let store = makeStore()
     let today = Date()
-    let goal = store.currentProfile?.dailyGoal ?? 5
+    let goal = StickerBook.lettersPerBox
     practice(store, count: goal, now: today)
     let first = try #require(store.openTreatBox(now: today))
     let tomorrow = today.addingTimeInterval(86_400)

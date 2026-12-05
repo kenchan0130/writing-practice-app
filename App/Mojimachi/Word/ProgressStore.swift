@@ -728,11 +728,11 @@ final class ProgressStore {
 
   // MARK: - おたのしみ ボックスとステッカー（§3.3・§3.5・D54・D190）
 
-  /// おたのしみ ボックスの、きょうの状態。目標に届いた日に、1回だけ あけられる。
+  /// おたのしみ ボックスの、いまの状態。字を 5字書くごとに 1つ、1日に 3つまで（D214）。
   func treatBoxState(now: Date = Date(), calendar: Calendar = .current) -> TreatBoxState {
     StickerBook.boxState(
-      practiced: log.today(now: now, calendar: calendar).characters,
-      goal: currentProfile?.dailyGoal ?? 5, events: stickerEvents, now: now, calendar: calendar)
+      letters: StickerBook.finishedLetterDates(log.currentCharacters), events: stickerEvents,
+      now: now, calendar: calendar)
   }
 
   /// おたのしみ ボックスを あける。出たステッカーを返す。あけられないときは nil（何も足さない）。
@@ -740,7 +740,7 @@ final class ProgressStore {
   func openTreatBox(now: Date = Date(), calendar: Calendar = .current) -> OwnedSticker? {
     guard treatBoxState(now: now, calendar: calendar) == .ready,
       let name = TreatBox.nextSticker(
-        owned: Set(stickers.map(\.sticker)), day: TodayWord.day(now: now, calendar: calendar),
+        owned: Set(stickers.map(\.sticker)), day: CalendarDay.today(now: now, calendar: calendar),
         childID: currentProfileID.uuidString)
     else { return nil }
     let event = StickerEvent(date: now, action: .earned, sticker: name)

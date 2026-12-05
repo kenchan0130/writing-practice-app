@@ -6,7 +6,7 @@ struct TownSticker: Equatable {
   var id: UUID
   /// 絵の名前（アセットは `sticker-<名前>`）。
   var sticker: String
-  /// 横の位置。陸のまちの左はしから、画面の高さ いくつ分か（こうえんの上は負）。
+  /// 横の位置。こうえんの右はし（`stickerOriginX`）から、画面の高さ いくつ分か（こうえんの上は負）。
   var x: Double
   /// 縦の位置（0 = 下、1 = 上）。
   var y: Double
@@ -22,7 +22,7 @@ extension TownScene {
 
   private func point(of sticker: TownSticker) -> CGPoint {
     let half = stickerSide / 2
-    let x = landMinX + CGFloat(sticker.x) * size.height
+    let x = stickerOriginX + CGFloat(sticker.x) * size.height
     let y = CGFloat(sticker.y) * size.height
     // まちの外には出さない（まちの広さが変わっても、はしで止める）。
     return CGPoint(
@@ -38,7 +38,7 @@ extension TownScene {
 
   private func spot(at point: CGPoint) -> (x: Double, y: Double) {
     let h = max(size.height, 1)
-    return (Double((point.x - landMinX) / h), Double(min(max(point.y / h, 0), 1)))
+    return (Double((point.x - stickerOriginX) / h), Double(min(max(point.y / h, 0), 1)))
   }
 
   /// 押して貼るときの場所: いま見えている空の、かさならない所（貼ってある数で少しずつ ずらす）。

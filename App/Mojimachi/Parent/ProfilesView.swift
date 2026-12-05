@@ -18,8 +18,6 @@ struct ProfilesView: View {
               VStack(alignment: .leading) {
                 Text(
                   profile.displayName.isEmpty ? String(localized: "（呼び名なし）") : profile.displayName)
-                Text("今日の目標 \(profile.dailyGoal) 字").font(.caption)
-                  .foregroundStyle(.secondary)
               }
               Spacer()
               if profile.id == store.currentProfileID {
@@ -67,7 +65,13 @@ private struct ProfileEditor: View {
   var body: some View {
     Form {
       Section("呼び名") {
-        TextField("ひらがなで（例: ゆうと）", text: $profile.name)
+        TextField(
+          "", text: $profile.name,
+          prompt: Text("ひらがなで（例: ゆうと）").foregroundStyle(.secondary)
+        )
+        .font(.system(size: 28, weight: .semibold, design: .rounded))
+        .frame(minHeight: 56)
+        .submitLabel(.done)
         Picker("呼び名の敬称", selection: $profile.honorific) {
           ForEach(Profile.Honorific.allCases, id: \.self) { h in
             Text(h == .none ? String(localized: "なし") : h.suffix).tag(h)
@@ -100,11 +104,8 @@ private struct ProfileEditor: View {
       }
       Section {
         Picker("利き手", selection: $profile.handedness) {
-          Text("右").tag(Profile.Handedness.right)
           Text("左").tag(Profile.Handedness.left)
-        }
-        Picker("今日の目標", selection: $profile.dailyGoal) {
-          ForEach(Profile.dailyGoals, id: \.self) { Text("\($0) 字").tag($0) }
+          Text("右").tag(Profile.Handedness.right)
         }
       }
       if !isNew {

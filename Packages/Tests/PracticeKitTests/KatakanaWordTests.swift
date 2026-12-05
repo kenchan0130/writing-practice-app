@@ -44,24 +44,6 @@ struct KatakanaWordTests {
     #expect(pool.words.first { $0.text == "バス" }?.isLocked == false)
   }
 
-  @Test("きょうの ことば: 開いていることばと、まだ書いていないおためしのことば")
-  func dailyEligible() {
-    let words = ["ねこ", "バス", "パトカー", "cat", "dog"]
-    let open: (String) -> Bool = { $0 == "ねこ" }
-    let trial: (String) -> Bool = { ["バス", "cat"].contains($0) }
-    #expect(
-      DailyWord.eligible(words, isOpen: open, isTrial: trial, written: [])
-        == ["ねこ", "バス", "cat"])
-    // バスを書いたら、もう出さない
-    #expect(
-      DailyWord.eligible(words, isOpen: open, isTrial: trial, written: ["バス"])
-        == ["ねこ", "cat"])
-    // 買って開いていれば、書いていても出る
-    #expect(
-      DailyWord.eligible(words, isOpen: { _ in true }, isTrial: trial, written: ["バス"])
-        == words)
-  }
-
   @Test("すうじ あそび: 1〜9 は その数のりんご。0 と数字でない字は出さない")
   func apples() {
     for n in 1...9 {

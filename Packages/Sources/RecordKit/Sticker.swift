@@ -20,6 +20,8 @@ public struct StickerEvent: Sendable, Hashable, Codable, Identifiable {
     case town
     /// ずかんの表紙。
     case zukan
+    /// キャラクターのいえの なか（D213）。x・y は部屋の幅・高さに対する割合（0〜1）。
+    case house
   }
 
   public var id: UUID
@@ -84,11 +86,11 @@ public struct OwnedSticker: Sendable, Hashable, Identifiable {
 
 /// おたのしみ ボックスの、きょうの状態。
 public enum TreatBoxState: String, Sendable, Hashable {
-  /// きょうの もくひょうに、まだ届いていない。
+  /// 次の箱まで、まだ字が足りない。
   case notYet
   /// あけられる。
   case ready
-  /// きょうは もう あけた。
+  /// いま あけられる箱は ない（あけたばかり、または きょうの上限まで あけた）。
   case opened
 }
 
@@ -119,22 +121,40 @@ public enum StickerBook {
     return order.compactMap { owned[$0] }
   }
 
-  /// きょう、おたのしみ ボックスを あけたか（きょう手に入れた行があるか）。
-  public static func openedToday(_ events: [StickerEvent], now: Date, calendar: Calendar) -> Bool {
-    let start = calendar.startOfDay(for: now)
-    guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return false }
-    return events.contains { $0.action == .earned && $0.date >= start && $0.date < end }
+  /// 字を何字書くと、おたのしみ ボックスが 1つ あけられるか（D214）。
+  public static let lettersPerBox = 5
+  /// 1日に あけられる箱の数の上限（D214）。
+  public static let maxBoxesPerDay = 3
+
+  /// 「字を 1つ書き終えた」と数える記録の時間（D214）。
+  /// 1字の練習では、④ じぶんで に合格した記録だけが、その字を書き終えた記録（②③の途中の合格は、
+  /// 次のステップに進んだ記録なので数えない）。ことばの中では、字が 1つ書けるごとに 1行ずつ残る
+  /// （合格した行だけ。書けずに先へ進んだ字は数えない）。保存の形は変えずに、記録から決める。
+  public static func finishedLetterDates(_ records: [CharacterRecord]) -> [Date] {
+    records.filter { $0.passed && ($0.word != nil || $0.stage == .jibunde) }.map(\.date)
   }
 
-  /// おたのしみ ボックスの状態（§3.5）。目標に届いた日に、1回だけ あけられる。
+  /// おたのしみ ボックスの状態（§3.5・D214）。字を 5字書くごとに 1つ あけられる。1日に 3つまで。
+  /// - 待っている箱は 1つだけ。あけないまま字を書いても、箱は たまらない。
+  ///   あけたとき（いちばん新しい「手に入れた」行）までに書いた字の数から、次の 5字を数える。
   /// - Parameters:
-  ///   - practiced: きょう練習した字の数（同じ字は1つ）。
-  ///   - goal: きょうの もくひょう（字の数）。
+  ///   - letters: 字を書いた時間（きょう以外が混ざっていてもよい。ことばの中の字も1字ずつ数える）。
+  ///   - events: ステッカーの行。
   public static func boxState(
-    practiced: Int, goal: Int, events: [StickerEvent], now: Date, calendar: Calendar
+    letters: [Date], events: [StickerEvent], now: Date, calendar: Calendar
   ) -> TreatBoxState {
-    if openedToday(events, now: now, calendar: calendar) { return .opened }
-    return practiced >= max(goal, 1) ? .ready : .notYet
+    let start = calendar.startOfDay(for: now)
+    guard let end = calendar.date(byAdding: .day, value: 1, to: start) else { return .notYet }
+    let opens = events.filter { $0.action == .earned && $0.date >= start && $0.date < end }
+      .map(\.date)
+    if opens.count >= maxBoxesPerDay { return .opened }
+    let today = letters.filter { $0 >= start && $0 < end }
+    let lastOpen = opens.max()
+    // あけた時までに書いた字の数。次の箱は、その数の次の 5字の区切りで あく。
+    let before = lastOpen.map { open in today.filter { $0 <= open }.count } ?? 0
+    let needed = (before / lettersPerBox + 1) * lettersPerBox
+    if today.count >= needed { return .ready }
+    return opens.isEmpty ? .notYet : .opened
   }
 
   /// 貼る位置を、貼るところの中（0〜`maxX`、0〜1）におさめる。
