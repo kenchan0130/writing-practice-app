@@ -51,7 +51,7 @@
 - 承認: 2026-11-17 ユーザー。方針: 最新版を使う（2026-11-17 ユーザーの方針）。版は `exact:`（`project.pbxproj` の `exactVersion`）で固定し、`App/Mojimachi.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` をコミットする。
 - 通信の確認（2026-11-17）: 上の 12 個（swift-collections と swift-syntax 以外）の `Sources` を `URLSession`・`NWConnection`・`NWPathMonitor`・`URLRequest`・`import Network`・`CFNetwork`・Analytics・telemetry で検索した。通信や送信をするコードはない。見つかったのは、swift-dependencies が「`urlSession` を差し替える」ための入口（`DependencyValues.urlSession`。使わなければ動かない）と、swift-custom-dump が `URLRequest` の値を表示するための型の対応だけ。TCA と swift-sharing は `PrivacyInfo.xcprivacy` を持ち、追跡なし・集める情報なし（使う API は UserDefaults と ファイルの日時）。swift-collections・swift-syntax は検索していない（Apple の公式）。
 - 【確認済み 2026-11-17 ユーザー】URL は人が開いて、本物か確かめた（CLAUDE.md の決まり）。pointfreeco の公式（GitHub の星は約 1.5 万、MIT）。
-- マクロ: Xcode で入れるときは、マクロの信頼の確認が出る。コマンドでは `-skipMacroValidation`（`Makefile`）で省く。Xcode Cloud の設定（マクロの確認を省く方法）はまだ入れていない（人の判断待ち）。swift-syntax はビルド時に Apple のサーバー（download.swift.org）から作り置きを取ることがある（ビルドの道具の通信。アプリは通信しない）。
+- マクロ: Xcode で入れるときは、マクロの信頼の確認が出る。コマンドでは `-skipMacroValidation`（`Makefile`）で省く。Xcode Cloud では `App/ci_scripts/ci_post_clone.sh` で省く（2026-11-17 ユーザーの判断）。swift-syntax はビルド時に Apple のサーバー（download.swift.org）から作り置きを取ることがある（ビルドの道具の通信。アプリは通信しない）。
 - ビルド時間は `docs/reports/tca-build-time.md`。
 - **Sentry（D183。承認: 2026-11-27 ユーザー）**:
   - 【確認済み 2026-11-28 ユーザー】URL（https://github.com/getsentry/sentry-cocoa）は人が開いて、本物の公式か確かめた（CLAUDE.md の決まり）。

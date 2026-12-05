@@ -64,7 +64,7 @@ Sentry のコードとライブラリは入った（D183）。手順 1〜5 は�
 | プライバシーレポートの前回との違い、実機の「App プライバシーレポート」で Apple と Sentry 以外への通信がないこと | 人 | 未 | `docs/dependencies.md` の「公開ごとの確認」 |
 | 「このアプリについて」のライセンスの表示の見直し | AI | 確認中 | 「設定」アプリの `Settings.bundle` に移した（D196）。声・効果音・書体・文字のデータ・ライブラリ全部（Sentry を含む）。`Scripts/make_settings_licenses.py` で作る。公開前に、実機の「設定」でも見る |
 | ライセンスの義務の確認 | 人 | 未 | Klee One・Zen Maru Gothic（OFL）、strokesvg、OtoLogic（CC BY 4.0。D158）、VOICEVOX:猫使ビィ（表示）、KanjiVG の座標を使った字があれば CC BY-SA の公開（D128） |
-| Xcode Cloud のワークフローを作る | 人 | 未 | `docs/operations.md`: まだ作っていない。マクロの確認を省く設定も未（`docs/dependencies.md`） |
+| Xcode Cloud のワークフローを作る | 人 | 未 | 手順と設定の値は `docs/operations.md` の「Xcode Cloud のワークフロー」。リポジトリの側（`App/ci_scripts`、共有スキーム、署名の Release でのアーカイブ）は済。マクロの確認を省く設定は `ci_post_clone.sh` で済 |
 | TestFlight（内部 → 外部）で実機の確認 | 人 | 未 | 下の §4 |
 | 審査用のメモ（`app-store-metadata.md` §9）に連絡先を入れる | 人 | 未 | 連絡先は人が決める |
 
