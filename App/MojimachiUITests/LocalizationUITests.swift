@@ -6,21 +6,6 @@ final class LocalizationUITests: MojimachiUITestCase {
     ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
   }
 
-  private static let numbers: [String: Int] = [
-    "twelve": 12, "thirteen": 13, "fourteen": 14, "fifteen": 15, "sixteen": 16,
-    "seventeen": 17, "eighteen": 18, "nineteen": 19,
-    "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
-  ]
-
-  /// 「Enter seven times six」から積を出す。
-  private static func englishProduct(of text: String) -> Int? {
-    let words = text.lowercased().components(separatedBy: " ")
-    guard words.count == 4, words[2] == "times", let left = numbers[words[1]],
-      let right = numbers[words[3]]
-    else { return nil }
-    return left * right
-  }
-
   @MainActor func testParentAreaIsEnglishAndLettersStayJapanese() {
     // ホームの大きなボタンは英語。
     XCTAssertTrue(button("Letters").waitForExistence(timeout: 15), "ホームのボタンが英語にならない")
@@ -39,7 +24,7 @@ final class LocalizationUITests: MojimachiUITestCase {
     let question = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Enter '"))
       .firstMatch
     XCTAssertTrue(question.waitForExistence(timeout: 10), "問いが英語でない")
-    let answer = try! XCTUnwrap(Self.englishProduct(of: question.label), question.label)
+    let answer = try! XCTUnwrap(Self.product(of: question.label), question.label)
     for digit in String(answer) { app.buttons[String(digit)].tap() }
     app.buttons["OK"].tap()
 

@@ -80,31 +80,17 @@ class MojimachiUITestCase: XCTestCase {
 
   /// 親の確認の問いに答えて、OK を押す。
   @MainActor func answerGate() {
-    let question = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'かける'")).firstMatch
+    let question = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' × '")).firstMatch
     XCTAssertTrue(question.waitForExistence(timeout: 10))
     let answer = try! XCTUnwrap(Self.product(of: question.label), question.label)
     for digit in String(answer) { app.buttons[String(digit)].tap() }
     app.buttons["OK"].tap()
   }
 
-  /// 「七かける六の答えを …」から積を出す（九九。十〜十九も読める）。
+  /// 「7 × 6 の答えを …」から積を出す（D226）。
   @MainActor static func product(of text: String) -> Int? {
-    let parts = text.components(separatedBy: "かける")
-    guard parts.count == 2, let left = kanji(parts[0]),
-      let right = kanji(String(parts[1].prefix(while: { $0 != "の" })))
-    else {
-      return nil
-    }
-    return left * right
-  }
-
-  @MainActor static func kanji(_ text: String) -> Int? {
-    let digits: [Character: Int] = [
-      "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
-    ]
-    if text.first == "十" {
-      return 10 + (text.dropFirst().first.flatMap { digits[$0] } ?? 0)
-    }
-    return text.count == 1 ? digits[text.first!] : nil
+    let numbers = text.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+    guard numbers.count == 2 else { return nil }
+    return numbers[0] * numbers[1]
   }
 }

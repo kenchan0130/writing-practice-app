@@ -118,6 +118,8 @@ struct ParentAreaView: View {
     } detail: {
       NavigationStack {
         detail(selection ?? .records)
+          // 読み進めているあいだも、有効な時間を延ばす（D49）。
+          .onScrollPhaseChange { _, phase in if phase != .idle { onActivity() } }
           .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
               Button(role: .close, action: onClose)
@@ -126,9 +128,9 @@ struct ParentAreaView: View {
       }
     }
     .tint(Theme.accent)
-    // 触れるたびに、有効な時間を延ばす。ほかの操作を邪魔しない形で見るだけ。
-    .simultaneousGesture(
-      DragGesture(minimumDistance: 0).onChanged { _ in onActivity() })
+    // 項目を変えたときと、中身を動かしたときに、有効な時間を延ばす（D49）。
+    // 画面全体に指の見張り（ジェスチャ）は付けない。実機の指は少し動くので、ボタンや項目の押下を取ってしまう（D226）。
+    .onChange(of: selection) { _, _ in onActivity() }
   }
 
   // MARK: - 左の列
@@ -262,5 +264,7 @@ struct ParentSheetView: View {
       }
     }
     .presentationSizing(.page)
+    // 保護者用の画面は、下へなぞっても閉じない（右上の × で閉じる。D226）。
+    .interactiveDismissDisabled(showsParentArea)
   }
 }
