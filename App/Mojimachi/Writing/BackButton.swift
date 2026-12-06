@@ -32,7 +32,7 @@ final class WritingActivity {
   }
 }
 
-/// 「←」（D101・D216）。利き手によらず左上に、画面の上に重ねて置く。丸いガラスのボタンで、
+/// 「←」（D101・D216・D222）。利き手によらず左上に、画面の上に重ねて置く。白い まるの ボタンで、
 /// 押せる部分は 104pt 角。書いている間は効かない。
 struct BackButton: View {
   /// 「←」が占める幅（104pt）と、すきまをふくめた幅。画面の一番上の段は、これだけ左をあける。
@@ -54,11 +54,15 @@ struct BackButton: View {
       guard !activity.isLocked() else { return }
       action()
     } label: {
-      Image(systemName: "arrow.left")
-        .font(.system(size: 40, weight: .bold))
-        .foregroundStyle(Theme.ink)
+      // 白い まるに、だいだい色の太い ふち。ふっくらした矢印（D222）。押せる部分は 104pt 角のまま。
+      Image(systemName: "arrowshape.backward.fill")
+        .font(.system(size: 38, weight: .black))
+        .foregroundStyle(Theme.accent)
+        .frame(width: 88, height: 88)
+        .background(Circle().fill(.white))
+        .overlay(Circle().strokeBorder(Theme.accent.opacity(0.85), lineWidth: 5))
+        .softShadow()
         .frame(width: Self.size, height: Self.size)
-        .glassEffect(.regular.tint(.white.opacity(0.55)), in: .circle)
         .contentShape(.circle)
     }
     .buttonStyle(.childPress)

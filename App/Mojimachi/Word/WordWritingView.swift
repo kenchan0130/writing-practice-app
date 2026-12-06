@@ -47,7 +47,7 @@ struct WordWritingView: View {
       let stripWidth = max(122, outer.size.width * 0.09)
       Group {
         if landscape {
-          // 横向き: 左に、ことばの字・色づく絵・キャラクターときく・みる。まん中に書く場所。
+          // 横向き: 左に、ことばの字・色づく絵・キャラクターときく・かきじゅん。まん中に書く場所。
           // 右に、紙に効く帯。紙の下のまん中に進むボタン（D218）。
           HStack(alignment: .top, spacing: 24) {
             leftColumn(width: panelWidth)
@@ -55,7 +55,7 @@ struct WordWritingView: View {
           }
         } else {
           // 縦向き: 1段目は「←」と同じ段に、ことばの字（いまの字が光る）と ↺ と絵。
-          // 2段目はキャラクターときく・みる。あとは、書く場所をできるだけ大きく（D218）。
+          // 2段目はキャラクターときく・かきじゅん。あとは、書く場所をできるだけ大きく（D218）。
           VStack(spacing: 8) {
             HStack(spacing: 12) {
               letters(size: 56)
@@ -100,7 +100,7 @@ struct WordWritingView: View {
     }
   }
 
-  /// 横向きの左の列: ことばの字（大きく）と ↺ → 色づく絵（大きく）→ キャラクターときく・みる（D218）。
+  /// 横向きの左の列: ことばの字（大きく）と ↺ → 色づく絵（大きく）→ キャラクターときく・かきじゅん（D218）。
   private func leftColumn(width: CGFloat) -> some View {
     VStack(spacing: 16) {
       HStack(spacing: 8) {
@@ -119,7 +119,7 @@ struct WordWritingView: View {
     .padding(.top, 116)
   }
 
-  /// キャラクターと、ひとこと・きく・みる（白地に茶色。D218）。ことばが書けたら、2回跳ねる。
+  /// キャラクターと、ひとこと・きく・かきじゅん（白地に茶色。D218）。ことばが書けたら、2回跳ねる。
   /// ひとことは、キャラクターの吹き出し1か所（声の字幕も、まちがいの知らせも ここ。D216）。
   /// 場所を決めて取っておくので、言葉が変わってもボタンは動かない。
   private func helperRow(vertical: Bool, width: CGFloat) -> some View {
@@ -245,7 +245,7 @@ struct WordWritingView: View {
     .frame(width: side, height: side)
   }
 
-  /// 「きく」（ことばをもう一度言う）と「みる」（いまの字の書き順を見せる）。D209・D211。
+  /// 「きく」（ことばをもう一度言う）と「かきじゅん」（いまの字の書き順を見せる）。D209・D211。
   private var actions: some View {
     HStack(spacing: 12) {
       SquareActionButton(symbol: "speaker.wave.3.fill", title: "きく") {
@@ -253,7 +253,7 @@ struct WordWritingView: View {
       }
       .accessibilityIdentifier("speakButton")
       if !model.wordDone {
-        SquareActionButton(symbol: "eye.fill", title: "みる") {
+        SquareActionButton(symbol: "hand.draw.fill", title: "かきじゅん") {
           model.watch()
         }
         .accessibilityIdentifier("watchButton")
@@ -325,7 +325,7 @@ struct WordWritingView: View {
         let done = index < (model.flow?.index ?? 0) || model.wordDone
         let current = index == (model.flow?.index ?? -1) && !model.wordDone
         Text(String(char))
-          .font(.learning(size))
+          .learningCentered(size)
           .lineLimit(1)
           .minimumScaleFactor(0.4)
           .foregroundStyle(done ? Color.white : current ? Theme.ink : Theme.inkSoft)
@@ -360,7 +360,9 @@ struct WordWritingView: View {
       Canvas { context, size in
         CanvasDrawing.guide(in: &context, size: size, letterLines: model.letterLines)
         let scale = size.width / 1000
-        if let character = model.currentCharacter, !model.wordDone {
+        // はなまるを重ねているあいだは、次の字のお手本と書き始めの印を まだ出さない（D222）。
+        let praising = !model.praisedStrokes.isEmpty
+        if let character = model.currentCharacter, !model.wordDone, !praising {
           switch model.mode {
           case .nazoru:
             context.fill(
@@ -380,7 +382,7 @@ struct WordWritingView: View {
           for stroke in model.praisedStrokes { CanvasDrawing.ink(stroke, in: &context) }
         }
         CanvasDrawing.ink(model.recorder.current, in: &context)
-        // 「みる」: どのステップでも、書き順のアニメーションをもう一度見せる（D211）。
+        // 「かきじゅん」: どのステップでも、書き順のアニメーションをもう一度見せる（D211）。
         if let start = model.watchStart, let character = model.currentCharacter {
           CanvasDrawing.watch(
             character.strokes, elapsed: timeline.date.timeIntervalSince(start), in: &context,
@@ -395,8 +397,8 @@ struct WordWritingView: View {
             in: &context, scale: size.width / 1000)
         }
         // 書き始めの印（番号）は、書いた線より上に描く。前の画の線で番号が隠れないように。
-        if let character = model.currentCharacter, !model.wordDone, model.mode != .jibunde,
-          model.watchStart == nil, let flow = model.flow,
+        if let character = model.currentCharacter, !model.wordDone, !praising,
+          model.mode != .jibunde, model.watchStart == nil, let flow = model.flow,
           flow.expectedStroke < character.strokes.count
         {
           // 途中で離した線があれば、書き始めではなく、続きの場所を光らせる（D191）。
@@ -472,6 +474,13 @@ struct WordWritingView: View {
     return scene
   }
 
+  /// 書いた物のところへ行く（物は、書けたときに もう置いてある）。
+  private func showPlaced() {
+    let kind = model.kind
+    model.placeInTown()
+    onShowPlaced(kind)
+  }
+
   /// 書いた物を見に行くボタン（服はクローゼット、いえの物は いえ、ほかは まち。D185）。
   private static func placeTitle(_ kind: WordKind) -> LocalizedStringKey {
     switch kind {
@@ -489,26 +498,34 @@ struct WordWritingView: View {
     }
   }
 
-  /// 紙の下のまん中。色がつくのは「できた！」か、書けたあとの「まちを みる」だけ。
-  /// 「つぎの ことば」は白地に茶色（D218）。
+  /// 紙の下のまん中。色がつくのは「できた！」か、書けたあとの「つぎの ことば」だけ。
+  /// 書けた物は、書けたときに もう まちに入っている。「まちを みる」は白地に茶色の、見に行くだけのボタン
+  /// （まちへ行かないと物がもらえない形だと、すぐ まちへ行ってしまい、書くのが止まる。D222）。
+  /// しりとり（`finishButton`）と、ことばを変えられない画面（`locksWord`）は、色のつくボタンが それぞれの「つぎ」。
   @ViewBuilder
   private func goButtons(compact: Bool) -> some View {
     if model.wordDone {
       HStack(spacing: 16) {
-        if transformFinished || finishButton != nil {
-          GoButton(
-            title: finishButton?.title ?? Self.placeTitle(model.kind),
-            systemImage: finishButton?.systemImage ?? Self.placeSymbol(model.kind),
-            compact: compact
-          ) {
-            let kind = model.kind
-            model.placeInTown()
-            onShowPlaced(kind)
+        if let finishButton {
+          GoButton(title: finishButton.title, systemImage: finishButton.systemImage, compact: compact) {
+            showPlaced()
+          }
+        } else if transformFinished {
+          if locksWord {
+            GoButton(
+              title: Self.placeTitle(model.kind), systemImage: Self.placeSymbol(model.kind),
+              compact: compact
+            ) { showPlaced() }
+          } else {
+            ToolStripButton(
+              title: Self.placeTitle(model.kind), systemImage: Self.placeSymbol(model.kind),
+              width: compact ? 170 : 200
+            ) { showPlaced() }
           }
         }
         if !locksWord {
-          ToolStripButton(
-            title: "つぎの ことば", systemImage: "arrow.right.circle.fill", width: compact ? 170 : 200
+          GoButton(
+            title: "つぎの ことば", systemImage: "arrow.right.circle.fill", compact: compact
           ) { model.nextWord() }
         }
       }

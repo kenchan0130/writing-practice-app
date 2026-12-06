@@ -19,14 +19,14 @@ struct ParentGateTests {
     #expect(EnglishNumeral.string(n) == expected)
   }
 
-  @Test("問題はいつも 12〜19 × 3〜9（D64）")
+  @Test("問題はいつも 九九の 3〜9 × 3〜9（D224）")
   func questionRange() {
     for value in stride(from: 0.0, to: 1.0, by: 0.01) {
       let q = GateQuestion.make(random: { value })
-      #expect((12...19).contains(q.left))
+      #expect((3...9).contains(q.left))
       #expect((3...9).contains(q.right))
     }
-    #expect(GateQuestion.make(random: { 0.999_999 }).left == 19)
+    #expect(GateQuestion.make(random: { 0.999_999 }).left == 9)
   }
 
   @Test("問題文の例")

@@ -1,6 +1,6 @@
 /// 保護者用の確認（D49・D64）。画面や端末に頼らない部品。
 ///
-/// - 問題は漢数字で書いた「2桁 × 1桁」のかけ算（12〜19 × 3〜9）。英語は英語の数の言葉で書く。
+/// - 問題は漢数字で書いた 九九の かけ算（3〜9 × 3〜9。すぐ分かる 1・2 の段は出さない。D224）。英語は英語の数の言葉で書く。
 /// - 3回まちがえると30秒待つ。
 /// - 確認を通ったら、5分間操作がないか画面を閉じるまで有効。
 
@@ -16,19 +16,19 @@ public struct GateQuestion: Sendable, Hashable {
 
   public var answer: Int { left * right }
 
-  /// 日本語の問題文（例:「十四かける六の答えを入力してください」）。
+  /// 日本語の問題文（例:「七かける六の答えを入力してください」）。
   public var japanese: String {
     "\(KanjiNumeral.string(left))かける\(KanjiNumeral.string(right))の答えを入力してください"
   }
 
-  /// 英語の問題文（例: "Enter fourteen times six"）。
+  /// 英語の問題文（例: "Enter seven times six"）。
   public var english: String {
     "Enter \(EnglishNumeral.string(left)) times \(EnglishNumeral.string(right))"
   }
 
-  /// 決まった範囲（12〜19 × 3〜9）から作る。`random` は 0..<1 の数を返す。
+  /// 決まった範囲（3〜9 × 3〜9）から作る。`random` は 0..<1 の数を返す。
   public static func make(random: () -> Double) -> GateQuestion {
-    let left = 12 + min(Int(random() * 8), 7)
+    let left = 3 + min(Int(random() * 7), 6)
     let right = 3 + min(Int(random() * 7), 6)
     return GateQuestion(left: left, right: right)
   }

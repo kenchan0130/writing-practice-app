@@ -260,7 +260,7 @@ private struct TownEntryButton: View {
           .resizable()
           .scaledToFit()
           .frame(width: 84, height: 66)
-        Text("たからもの").font(.ui(18, bold: true)).foregroundStyle(Theme.ink)
+        Text("プレゼント").font(.ui(18, bold: true)).foregroundStyle(Theme.ink)
           .lineLimit(1).minimumScaleFactor(0.75)
       }
       .frame(width: 136, height: 136)
@@ -269,7 +269,7 @@ private struct TownEntryButton: View {
       .contentShape(.circle)
     }
     .buttonStyle(.childPress)
-    .accessibilityLabel("たからもの")
+    .accessibilityLabel("プレゼント")
     .accessibilityIdentifier("townButton")
   }
 }

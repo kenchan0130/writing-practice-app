@@ -14,7 +14,7 @@ final class FlowHouseUITests: MojimachiUITestCase {
 
   /// まち → いえ → クローゼット。「←」で1つずつ戻る（§3.1）。
   @MainActor func testHouseFromTownAndCloset() {
-    tap(button("たからもの"), "ホームの たからもの")
+    tap(button("プレゼント"), "ホームの プレゼント")
     // 入りきらない物がないときは、まちに おもちゃばこを出さない。
     XCTAssertTrue(element("townScene").waitForExistence(timeout: 10), "まちが出ない")
     XCTAssertFalse(element("toyBoxButton").exists, "まちに おもちゃばこが出ている")
@@ -33,7 +33,7 @@ final class FlowHouseUITests: MojimachiUITestCase {
     tap(element("toyBoxClose"), "おもちゃばこの とじる")
     tap(element("closetButton"), "いえの クローゼット")
     XCTAssertTrue(
-      app.staticTexts["わたしの クローゼット"].waitForExistence(timeout: 10), "クローゼットが出ない")
+      app.staticTexts["クローゼット"].waitForExistence(timeout: 10), "クローゼットが出ない")
     tap(button("もどる"), "クローゼットの ←")
     XCTAssertTrue(element("houseScene").waitForExistence(timeout: 10), "いえへ戻らない")
     // 「←」は、まち・いえ のどちらからでも ホームへ。
@@ -45,7 +45,7 @@ final class FlowHouseUITests: MojimachiUITestCase {
   @MainActor func testToyBoxSwap() {
     // 棚の物を 6つ置く（なべ・おわん・はし・おさら・やかん・せっけん の順）。棚は 4つなので、古い 2つが おもちゃばこ。
     relaunch(["-seedTown", "YES"])
-    tap(button("たからもの"), "ホームの たからもの")
+    tap(button("プレゼント"), "ホームの プレゼント")
     // まちにも、入りきらない物があるので、おもちゃばこが出る。
     XCTAssertTrue(element("toyBoxButton").waitForExistence(timeout: 10), "まちの おもちゃばこが出ない")
     enterHouseFromTown()
@@ -78,7 +78,7 @@ final class FlowHouseUITests: MojimachiUITestCase {
 
   /// 何もない まちには、案内が出て、「ことば」へ行ける（D219）。
   @MainActor func testEmptyTownHintLeadsToWords() {
-    tap(button("たからもの"), "ホームの たからもの")
+    tap(button("プレゼント"), "ホームの プレゼント")
     XCTAssertTrue(element("townEmptyHint").waitForExistence(timeout: 10), "案内が出ない")
     tap(element("townEmptyKotoba"), "案内の ことば")
     XCTAssertTrue(

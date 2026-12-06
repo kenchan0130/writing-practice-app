@@ -43,17 +43,6 @@
         }
       }
     },
-    "%@の クローゼット": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@'s Closet"
-          }
-        }
-      }
-    },
     "%@の音量": {
       "extractionState": "manual",
       "localizations": {
@@ -843,6 +832,28 @@
         }
       }
     },
+    "かきじゅん": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stroke order"
+          }
+        }
+      }
+    },
+    "かぎの かかった ことば": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A locked word"
+          }
+        }
+      }
+    },
     "かく": {
       "extractionState": "manual",
       "localizations": {
@@ -1278,17 +1289,6 @@
         }
       }
     },
-    "たからもの": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Treasures"
-          }
-        }
-      }
-    },
     "たのしく\nかこうね！": {
       "shouldTranslate": false
     },
@@ -1573,17 +1573,6 @@
         }
       }
     },
-    "ねむっている ことば": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "A sleeping word"
-          }
-        }
-      }
-    },
     "ねむっている キャラクター": {
       "extractionState": "manual",
       "localizations": {
@@ -1793,17 +1782,6 @@
         }
       }
     },
-    "みる": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Watch"
-          }
-        }
-      }
-    },
     "もういちど かく": {
       "extractionState": "manual",
       "localizations": {
@@ -1977,17 +1955,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "My Picture Book"
-          }
-        }
-      }
-    },
-    "わたしの クローゼット": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "My Closet"
           }
         }
       }
@@ -2175,6 +2142,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Privacy policy"
+          }
+        }
+      }
+    },
+    "プレゼント": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Presents"
           }
         }
       }

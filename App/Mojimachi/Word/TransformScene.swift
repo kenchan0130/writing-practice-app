@@ -486,7 +486,7 @@ final class TransformScene: SKScene {
     addChild(hero)
     hero.run(.sequence([.wait(forDuration: 0.5), .fadeIn(withDuration: 0.25)]))
     if reduce {
-      hero.run(.sequence([.wait(forDuration: 0.8), .setTexture(poses.happy, resize: false)]))
+      hero.run(.sequence([.wait(forDuration: 0.8), .run { [weak hero] in hero?.texture = poses.happy }]))
     } else {
       // 物が 置かれてから使う。大きさを決めてからでないと、飾りの場所が ずれる。
       let once = SKAction.run { [weak sprite, weak hero] in

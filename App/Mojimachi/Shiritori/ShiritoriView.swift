@@ -52,6 +52,7 @@ struct ShiritoriView: View {
         .padding(.bottom, 32)
         .frame(maxWidth: .infinity, minHeight: proxy.size.height, alignment: .top)
       }
+      .childScrollBar()
     }
     .overlay { if round.outcome == .characterGaveUp { WinConfetti() } }
     .overlay { CaptionBubble(onScreen: onScreenLines) }
@@ -249,7 +250,7 @@ private struct ShiritoriCard: View {
           .accessibilityHidden(true)
         Group {
           if word.isLocked {
-            SleepingMark(size: 36)
+            LockMark(size: 36)
           } else {
             Text(word.text)
               .font(.learning(40))
@@ -274,7 +275,7 @@ private struct ShiritoriCard: View {
     }
     .buttonStyle(.childPress)
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(word.isLocked ? "ねむっている ことば" : word.text)
+    .accessibilityLabel(word.isLocked ? "かぎの かかった ことば" : word.text)
     .accessibilityAddTraits(.isButton)
     .accessibilityIdentifier("shiritoriCard")
   }

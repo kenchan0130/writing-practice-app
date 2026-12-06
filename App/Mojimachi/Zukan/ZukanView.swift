@@ -5,9 +5,9 @@ import SwiftUI
 
 /// ずかん（D35・D74・D82・D181）。集めたことばをテーマごとに見返す。
 /// 書いたことばは絵と★（書いた回数。多くても3）。絵を押すと、ひとことの説明を声で読む。
-/// まだ書いていないことばは、場所の色の板に白い影絵。押したカードから吹き出し（ポップオーバー）が開き、
-/// 「かいて みよう」と言い、大きな「かく」で書く画面へ行ける（D220）。
-/// 鍵つきのことばは、うすい色の絵に「zzz」の印（ねむっている見た目。D220）。押すと鍵の画面（D3・D160）。
+/// まだ書いていないことばは、場所の色の板に白い影絵。押すと、まん中に紙のカード（`PopPresenter`）が開き、
+/// 「かいて みよう」と言い、大きな「かく」で書く画面へ行ける（D220・D222）。
+/// 鍵つきのことばは、うすい色の絵に鍵の印（D222。以前は「zzz」。D220）。押すと鍵の画面（D3・D160）。
 /// 子どもの画面なので、エラー・価格は出さない。
 struct ZukanView: View {
   /// ことばを書く画面へ。
@@ -17,7 +17,6 @@ struct ZukanView: View {
 
   private let store = ProgressStore.shared
   private let purchases = PurchaseStore.shared
-  @State private var selected: String?
   /// 表紙にステッカーを貼る・はがす あいだ（§3.3・D54）。
   @State private var stickerMode = false
   @State private var drag: StickerDrag?
@@ -29,7 +28,7 @@ struct ZukanView: View {
   @State private var contentWidth: CGFloat = 800
 
   /// 表紙の高さ。これだけスクロールすると、小さな見出しが出る。
-  private static let coverHeight: CGFloat = 250
+  static let coverHeight: CGFloat = 150
 
   var body: some View {
     let counts = store.log.wordWriteCounts
@@ -52,13 +51,14 @@ struct ZukanView: View {
             }
             if !store.stickers.isEmpty, !stickerMode {
               StickerButton {
-                selected = nil
                 withAnimation(Motion.gentle) { stickerMode = true }
                 scroll.scrollTo("zukanCover", anchor: .top)
               }
               .transition(.scale.combined(with: .opacity))
             }
           }
+          // 表紙は「←」の右から始める（「←」と かさねない。D222）。
+          .padding(.leading, BackButton.size + 16)
           .animation(Motion.gentle, value: stickerMode)
           ForEach(sections) { section in
             sectionView(section, counts: counts)
@@ -69,6 +69,8 @@ struct ZukanView: View {
         .padding(.bottom, 24)
         .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { contentWidth = $0 - 64 }
       }
+      // 上は、たたんだ見出しの下から。
+      .childScrollBar(top: BackButton.size + 40)
       .onScrollGeometryChange(for: CGFloat.self) {
         $0.contentOffset.y + $0.contentInsets.top
       } action: { _, offset in
@@ -93,7 +95,7 @@ struct ZukanView: View {
 
   /// 表紙がスクロールで見えなくなったら、かわりに出る小さな見出し（「←」と同じ段。D220）。
   private var compactHeader: some View {
-    let progress = min(max((scrolled - (Self.coverHeight - 140)) / 60, 0), 1)
+    let progress = min(max((scrolled - (Self.coverHeight - 60)) / 60, 0), 1)
     return HStack(spacing: 12) {
       MainCharacterArt(character: store.mainCharacter, size: 64, pose: .wave)
       Text(ZukanCover.title(name: store.currentProfile?.name))
@@ -158,24 +160,18 @@ struct ZukanView: View {
         spacing: 20
       ) {
         ForEach(section.entries) { entry in
-          ZukanCard(entry: entry, color: color) { tapped(entry) }
-            .popover(isPresented: shows(entry.word), arrowEdge: .bottom) {
-              detail(word: entry.word, color: color, counts: counts)
-            }
+          ZukanCard(entry: entry, color: color) { tapped(entry, color: color) }
         }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// そのことばの吹き出しを開いているか。
-  private func shows(_ word: String) -> Binding<Bool> {
-    Binding(
-      get: { selected == word },
-      set: { if !$0, selected == word { selected = nil } })
-  }
+  // MARK: - 選んだことば（まん中の紙のカード。D222）
 
-  // MARK: - 選んだことば（押したカードからの吹き出し。D220）
+  private static let detailID = "zukanWord"
+
+  private func closeDetail() { PopPresenter.shared.dismiss(id: Self.detailID) }
 
   @ViewBuilder
   private func detail(word: String, color: Color, counts: [String: Int]) -> some View {
@@ -207,7 +203,7 @@ struct ZukanView: View {
         HStack(spacing: 12) { englishChips(for: word) }
       }
       Button {
-        selected = nil
+        closeDetail()
         onWrite(word)
       } label: {
         Text("かく")
@@ -215,10 +211,8 @@ struct ZukanView: View {
       .buttonStyle(PillButtonStyle(color: Theme.accent, minWidth: 260))
       .accessibilityIdentifier(state.isWritten ? "zukanWriteAgain" : "zukanWrite")
     }
-    .padding(28)
+    .padding(.horizontal, 12)
     .frame(width: 420)
-    .presentationBackground(Theme.paper)
-    .presentationCompactAdaptation(.popover)
   }
 
   /// 英語のことばがあるときの「ABC」の印（D93・D199）。押すと英語の声で読む。鍵のかかる英語のことばは、鍵の印で、
@@ -230,7 +224,7 @@ struct ZukanView: View {
       let lock = WordAccess.lockedScript(of: english.text, entitlements: entitlements)
       Button {
         if let lock {
-          selected = nil
+          closeDetail()
           onLocked(lock)
         } else {
           VoicePlayer.shared.speak(english.text)
@@ -249,27 +243,32 @@ struct ZukanView: View {
         .background(Theme.blue.opacity(0.15), in: .rect(cornerRadius: Theme.Radius.button))
       }
       .buttonStyle(.childPress)
-      .accessibilityLabel(lock == nil ? english.text : String(localized: "ねむっている ことば"))
+      .accessibilityLabel(lock == nil ? english.text : String(localized: "かぎの かかった ことば"))
       .accessibilityIdentifier("zukanEnglish-\(english.text)")
     }
   }
 
   // MARK: - 押したとき
 
-  private func tapped(_ entry: ZukanEntry) {
+  private func tapped(_ entry: ZukanEntry, color: Color) {
+    if entry.state != .locked {
+      let counts = store.log.wordWriteCounts
+      PopPresenter.shared.show(
+        id: Self.detailID, dismissesOnBackdrop: true, closeIdentifier: "zukanClose"
+      ) {
+        detail(word: entry.word, color: color, counts: counts)
+      }
+    }
     switch entry.state {
     case .written:
-      selected = entry.word
       if let note = WordNotes.note(for: entry.word) {
         VoicePlayer.shared.speak(note)
       } else {
         VoicePlayer.shared.speak(entry.word)
       }
     case .unwritten:
-      selected = entry.word
       VoicePlayer.shared.speak(.zukanHint)
     case .locked:
-      selected = nil
       if let script = Self.script(of: entry.word) { onLocked(script) }
     }
   }
@@ -286,7 +285,7 @@ struct ZukanView: View {
 }
 
 /// ずかんのカード1枚。書いたことばは絵と★、まだは場所の色の板に白い影絵（「？」は出さない）、
-/// 鍵つきは うすい色の絵に「zzz」の印（D220）。押せる大きさは 190pt 角ほど（104pt 以上。D101）。
+/// 鍵つきは うすい色の絵に鍵の印（D220・D222）。押せる大きさは 190pt 角ほど（104pt 以上。D101）。
 private struct ZukanCard: View {
   var entry: ZukanEntry
   var color: Color
@@ -301,9 +300,10 @@ private struct ZukanCard: View {
         footer
           .frame(height: 44)
       }
-      .padding(.top, 14)
+      // 絵は、右上の「ABC」の印の下から（印と かさならない。D222）。
+      .padding(.top, 46)
       .padding(.bottom, 10)
-      .frame(height: 220)
+      .frame(height: 236)
       .background(color, in: .rect(cornerRadius: Theme.Radius.card))
       .overlay {
         RoundedRectangle(cornerRadius: Theme.Radius.card).stroke(.white.opacity(0.8), lineWidth: 5)
@@ -331,7 +331,7 @@ private struct ZukanCard: View {
     switch entry.state {
     case .written(let stars): "\(entry.word)、ほし \(stars)"
     case .unwritten: "まだ かいていない ことば"
-    case .locked: "ねむっている ことば"
+    case .locked: "かぎの かかった ことば"
     }
   }
 
@@ -369,7 +369,7 @@ private struct ZukanCard: View {
     case .unwritten:
       Color.clear
     case .locked:
-      SleepingMark(size: 32)
+      LockMark(size: 32)
         .padding(.horizontal, 18)
         .frame(maxHeight: .infinity)
         .background(.white.opacity(0.9), in: .capsule)
@@ -419,15 +419,15 @@ private struct ZukanCover: View {
       .accessibilityHidden(true)
       HStack(spacing: 20) {
         Text(Self.title(name: store.currentProfile?.name))
-          .font(.ui(64, bold: true))
+          .font(.ui(46, bold: true))
           .foregroundStyle(.white)
           .lineLimit(2)
           .minimumScaleFactor(0.5)
           .shadow(color: Color(red: 0.6, green: 0.32, blue: 0.1).opacity(0.5), radius: 0, y: 4)
           .accessibilityAddTraits(.isHeader)
-        MainCharacterArt(character: store.mainCharacter, size: 150, pose: .wave)
+        MainCharacterArt(character: store.mainCharacter, size: 104, pose: .wave)
       }
-      .padding(.leading, 150)
+      .padding(.leading, 64)
       .padding(.trailing, 24)
       GeometryReader { proxy in
         ForEach(stickers) { sticker in
@@ -435,9 +435,9 @@ private struct ZukanCover: View {
         }
       }
     }
-    .frame(height: 250)
+    .frame(height: ZukanView.coverHeight)
+    // 押せる物に見えないよう、影は付けない（D222）。
     .overlay(RoundedRectangle(cornerRadius: 36).stroke(.white.opacity(0.85), lineWidth: 6))
-    .softShadow()
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("zukanCover")
   }

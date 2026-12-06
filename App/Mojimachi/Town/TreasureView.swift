@@ -7,26 +7,18 @@ struct TreasureView: View {
   var tab: TreasureTabs.Tab
   /// ステッカーの入れ物を開いて、まちを始める（おたのしみ ボックスの「まちに はる」から）。
   var startsWithStickers: Bool
-  /// まちを、いえが見える所から始める。
-  var focusHouse: Bool
   var onSelect: (TreasureTabs.Tab) -> Void
-  /// まちの中の いえの絵を押した。
-  var onHouse: () -> Void
   /// いえの たんす（クローゼット）を押した。
   var onCloset: () -> Void
   /// 何もない まちの案内から「ことば」へ。
   var onKotoba: () -> Void
-
-  /// いえから まちへ戻るたびに増やす（まちが、いえの見える所へ すべる）。
-  @State private var focusToken = 0
 
   var body: some View {
     GeometryReader { proxy in
       let width = proxy.size.width
       HStack(spacing: 0) {
         TownView(
-          startsWithStickers: startsWithStickers, focusHouse: focusHouse, focusToken: focusToken,
-          onHouse: onHouse, onKotoba: onKotoba, isActive: tab == .town
+          startsWithStickers: startsWithStickers, onKotoba: onKotoba, isActive: tab == .town
         )
         .frame(width: width)
         // 見えていない方は、VoiceOver からも かくす。
@@ -46,9 +38,6 @@ struct TreasureView: View {
     .overlay(alignment: .top) {
       TreasureTabs(selection: tab, onSelect: onSelect)
         .padding(.top, 6)
-    }
-    .onChange(of: tab) { old, new in
-      if old == .house, new == .town { focusToken += 1 }
     }
   }
 }

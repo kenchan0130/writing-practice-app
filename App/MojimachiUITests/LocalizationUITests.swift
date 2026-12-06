@@ -12,7 +12,7 @@ final class LocalizationUITests: MojimachiUITestCase {
     "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
   ]
 
-  /// 「Enter fourteen times six」から積を出す。
+  /// 「Enter seven times six」から積を出す。
   private static func englishProduct(of text: String) -> Int? {
     let words = text.lowercased().components(separatedBy: " ")
     guard words.count == 4, words[2] == "times", let left = numbers[words[1]],

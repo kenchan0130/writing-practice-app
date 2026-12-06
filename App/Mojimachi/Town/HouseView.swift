@@ -14,6 +14,7 @@ struct HouseView: View {
 
   private let store = ProgressStore.shared
   @State private var scene = HouseScene()
+  @State private var sceneShown = false
   @State private var stickerMode = false
   @State private var drag: StickerDrag?
   /// 部屋の絵の場所（`StickerTray.space` の座標）。
@@ -67,7 +68,7 @@ struct HouseView: View {
 
   /// 家具（たんす・おもちゃばこ）。部屋の左右のすみの、床に置く。
   private func furniture(size: CGSize, safeBottom: CGFloat) -> some View {
-    let side = min(size.height * 0.3, size.width * 0.2)
+    let side = HouseScene.furnitureSide(size)
     let floorY = size.height * 0.8
     // 左下のステッカーのボタン（高さ 116pt。下の列の内側）の上に、おもちゃばこの底をおさめる（かさならない）。
     let stickerTop = size.height - (max(safeBottom, 12) + 12) - 116
@@ -79,14 +80,14 @@ struct HouseView: View {
       ) {
         ToyBoxPresenter.show(groups: ShelfGroup.house)
       }
-      .position(x: side * 0.5 + 8, y: chestBottom - side * 0.475)
+      .position(x: HouseScene.toyBoxCenterX(size), y: chestBottom - side * 0.475)
       FurnitureButton(
         asset: "part-closet-tansu", label: "クローゼット", identifier: "closetButton",
         side: side * 1.2
       ) {
         onCloset()
       }
-      .position(x: size.width - side * 0.6 - 8, y: floorY - side * 0.6)
+      .position(x: HouseScene.closetCenterX(size), y: floorY - side * 0.6)
     }
     .frame(width: size.width, height: size.height)
   }
@@ -94,6 +95,12 @@ struct HouseView: View {
   /// 部屋の絵（SpriteKit）。
   private func sceneView(size: CGSize) -> some View {
     SpriteView(scene: scene, isPaused: !isActive)
+      // 大きさが決まって絵ができてから、ふわっと見せる（作っている途中を見せない。D222）。
+      .opacity(sceneShown ? 1 : 0)
+      .task {
+        try? await Task.sleep(for: .milliseconds(120))
+        withAnimation(Motion.fade) { sceneShown = true }
+      }
       .onAppear {
         scene.size = size
         #if DEBUG

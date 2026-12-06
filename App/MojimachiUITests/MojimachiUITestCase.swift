@@ -22,14 +22,28 @@ class MojimachiUITestCase: XCTestCase {
     element.tap()
   }
 
+  /// 消えるまで待つ。消える動きの最中は、まだ画面にあるため（消えなければ false）。
+  @MainActor func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 5) -> Bool {
+    let end = Date().addingTimeInterval(timeout)
+    while element.exists, Date() < end { Thread.sleep(forTimeInterval: 0.1) }
+    return !element.exists
+  }
+
   @MainActor func button(_ label: String) -> XCUIElement { app.buttons[label].firstMatch }
 
   /// 下の方にあるボタン（まちの地図の しりとり・ずかん など）を、上へスクロールして見える所へ出す。
   @MainActor func revealButton(_ label: String) -> XCUIElement {
     let element = button(label)
     var tries = 0
-    while !(element.exists && element.isHittable), tries < 10 {
-      app.swipeUp()
+    // 出てくる動きの最中は、位置が動くので、画面の中に入って、動きが止まるまで待つ。
+    while tries < 10 {
+      if element.exists, element.isHittable, element.frame.maxY <= app.frame.maxY {
+        let before = element.frame
+        Thread.sleep(forTimeInterval: 0.6)
+        if element.frame == before { break }
+      } else {
+        app.swipeUp()
+      }
       tries += 1
     }
     return element
@@ -70,7 +84,7 @@ class MojimachiUITestCase: XCTestCase {
     app.buttons["OK"].tap()
   }
 
-  /// 「十四かける六の答えを …」から積を出す（十二〜十九、三〜九）。
+  /// 「七かける六の答えを …」から積を出す（九九。十〜十九も読める）。
   @MainActor static func product(of text: String) -> Int? {
     let parts = text.components(separatedBy: "かける")
     guard parts.count == 2, let left = kanji(parts[0]),

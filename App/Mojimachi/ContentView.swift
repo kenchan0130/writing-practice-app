@@ -162,8 +162,6 @@ struct ContentView: View {
   @State private var treasureFrame: CGRect = .zero
   /// まちを、ステッカーの入れ物を開いて始めるか（おたのしみ ボックスの「まちに はる」から）。
   @State private var townStartsWithStickers = false
-  /// まちを、キャラクターのいえが見える所から始めるか（いえから「←」で戻ったとき。D213）。
-  @State private var townFocusHouse = false
   /// 子どもの切り替えのために保護者用の確認（`.form` のシート）を出しているか。
   @State private var showsSwitchGate = false
   private let store = ProgressStore.shared
@@ -197,7 +195,8 @@ struct ContentView: View {
     guard onboarding == nil, let screen else { return false }
     switch screen {
     // 書く画面・しりとり・もじから さがす は、画面に出ている文を知っているので、自分で字幕を出す。
-    case .letter, .word, .shiritoriWord, .shiritori, .letterWords: return false
+    // クローゼットは、主人公の吹き出しで言う。ずかんは、開いたカードに同じ文が出ている（D222）。
+    case .letter, .word, .shiritoriWord, .shiritori, .letterWords, .closet, .zukan: return false
     default: return true
     }
   }
@@ -277,7 +276,6 @@ struct ContentView: View {
           onTown: {
             showsTreatBox = false
             townStartsWithStickers = true
-            townFocusHouse = false
             screen = .town
           },
           onClose: { showsTreatBox = false }
@@ -393,25 +391,13 @@ struct ContentView: View {
         if let tab = treasureTab(screen) {
           // たからもの（まち・いえ）は、絵が画面いっぱい。上の真ん中に、大きなタブが浮かぶ（D212・D213・D219）。
           TreasureView(
-            tab: tab, startsWithStickers: townStartsWithStickers, focusHouse: townFocusHouse,
+            tab: tab, startsWithStickers: townStartsWithStickers,
             onSelect: { switchTreasure(to: $0) },
-            onHouse: { switchTreasure(to: .house) },
             onCloset: {
               closetFromHouse = true
               self.screen = .closet
             },
             onKotoba: { goToWords() })
-        } else if let title = TownTitle.text(for: screen) {
-          screenWithHeader(screen) {
-            Text(title)
-              .font(.ui(36, bold: true))
-              .foregroundStyle(Theme.ink)
-              .lineLimit(1)
-              .minimumScaleFactor(0.6)
-              .padding(.leading, 12)
-              .accessibilityAddTraits(.isHeader)
-              .accessibilityIdentifier("closetTitle")
-          }
         } else {
           content(screen)
         }
@@ -420,22 +406,6 @@ struct ContentView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-  }
-
-  /// 画面の上に、「←」のぶんをあけた段（タブ・題）を置く。「←」は ContentView が重ねる。
-  private func screenWithHeader<Header: View>(
-    _ screen: Screen, @ViewBuilder header: () -> Header
-  ) -> some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 0) {
-        Color.clear.frame(width: BackButton.size, height: BackButton.size)
-        header().padding(.leading, 16)
-        Spacer()
-      }
-      .padding(.horizontal, 32)
-      .padding(.top, 12)
-      content(screen)
-    }
   }
 
   /// 声の字幕を出す高さ。タブ・題の段がある画面は、その下（タブにかぶせない）。
@@ -614,18 +584,15 @@ struct ContentView: View {
     }
   }
 
-  /// まち と いえ を、直接 行き来する。いえから まちへは、いえが見える所へ（D213）。
+  /// まち と いえ を、上のタブで行き来する（D213・D222）。
   private func switchTreasure(to tab: TreasureTabs.Tab) {
     withAnimation(Motion.screen) {
       switch tab {
       case .town:
         townStartsWithStickers = false
-        townFocusHouse = true
         screen = .town
       case .house:
         townStartsWithStickers = false
-        // いえに入ったので、まちの光る知らせは やめていく（D213）。
-        if screen == .town { TownScene.countHouseEntered() }
         screen = .house
       }
     }
@@ -729,7 +696,6 @@ struct ContentView: View {
 
   private func openTown() {
     townStartsWithStickers = false
-    townFocusHouse = false
     screen = .town
   }
 

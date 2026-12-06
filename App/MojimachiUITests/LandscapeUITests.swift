@@ -39,7 +39,7 @@ final class LandscapeUITests: MojimachiUITestCase {
     assertOnScreen(button("もじ"), "ホームの もじ")
     assertIsLandscape()
     assertOnScreen(button("ことば"), "ホームの ことば")
-    assertOnScreen(button("たからもの"), "ホームの たからもの")
+    assertOnScreen(button("プレゼント"), "ホームの プレゼント")
     // 横向きは、左にキャラクター、右に もじ と ことば（D219）。
     let window = app.windows.firstMatch.frame
     XCTAssertGreaterThan(button("もじ").frame.minX, window.midX - 1, "もじ が右半分にない")
@@ -85,7 +85,7 @@ final class LandscapeUITests: MojimachiUITestCase {
     assertIsLandscape()
     assertOnScreen(button("もどる"), "もどる")
     assertOnScreen(button("きく"), "きく")
-    assertOnScreen(button("みる"), "みる")
+    assertOnScreen(button("かきじゅん"), "かきじゅん")
     assertOnScreen(button("ペンの いろ"), "ペンの いろ")
     assertOnScreen(button("ぜんぶ けす"), "ぜんぶ けす")
     assertOnScreen(button("できた！"), "できた！")

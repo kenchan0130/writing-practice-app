@@ -147,28 +147,61 @@ private struct RedPenMark: View {
             Theme.red, style: StrokeStyle(lineWidth: width * 0.8, lineCap: .round, lineJoin: .round)
           )
       case .hanamaru:
-        PenCircle(radius: unit * 0.23, start: -2.3)
-          .trim(from: 0, to: main)
+        // 先生の はなまる（D222）: まんなかの ぐるぐるから、そのまま外へ つづけて、つながった はなびらを1周 描く。
+        HanamaruStroke(spiral: unit * 0.24, petal: unit * 0.072)
+          .trim(from: 0, to: min(max(t / 0.9, 0), 1))
           .stroke(
             Theme.red, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
-        // はなびら（外のまわりに小さな丸を、順に描く）。
-        ForEach(0..<8, id: \.self) { index in
-          let angle = Double(index) / 8 * 2 * .pi - .pi / 2
-          let petal = unit * 0.055
-          let distance = unit * 0.23 + petal * 0.75
-          PenCircle(radius: petal, start: angle + .pi - 0.6)
-            .trim(from: 0, to: min(max((t - 0.5 - Double(index) * 0.05) / 0.2, 0), 1))
-            .stroke(
-              Theme.red,
-              style: StrokeStyle(lineWidth: width * 0.75, lineCap: .round, lineJoin: .round)
-            )
-            .offset(x: cos(angle) * distance, y: sin(angle) * distance)
-        }
       }
     }
     .opacity(0.9)
     .frame(width: side, height: side)
     .accessibilityHidden(true)
+  }
+}
+
+/// はなまる（D222）。学校の先生が赤ペンで描く形を、ひと筆の線にした。
+/// 1. まんなかから外へ ぐるぐる（うずまき。2周と少し）。
+/// 2. そのまま外へ つづけて、まわりを1周しながら はなびらを描く。はなびらは、外がわが大きな弧で、
+///    内がわに小さな くるりが入る、つながった線（中心が円をまわり、その上を小さな円が速くまわる線）。
+private nonisolated struct HanamaruStroke: Shape {
+  /// うずまきの外の半径。
+  var spiral: CGFloat
+  /// はなびらの大きさ（小さな円の半径）。
+  var petal: CGFloat
+  var petals = 9
+
+  func path(in rect: CGRect) -> Path {
+    let center = CGPoint(x: rect.midX, y: rect.midY)
+    var path = Path()
+    let start = -Double.pi / 2
+    // 1. うずまき（中から外へ。時計まわり）。
+    let turns = 2.2
+    let spiralSteps = 160
+    var angle = start
+    for index in 0...spiralSteps {
+      let u = Double(index) / Double(spiralSteps)
+      angle = start + u * turns * 2 * .pi
+      let wobble = 0.03 * sin(angle * 3 + 1.3)
+      let r = spiral * (0.1 + 0.9 * u) * (1 + wobble)
+      let point = CGPoint(x: center.x + cos(angle) * r, y: center.y + sin(angle) * r)
+      if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+    }
+    // 2. はなびら。始まりは うずまきの終わりと同じ所（中心の円の半径 − 小さな円の半径 = うずまきの半径）。
+    let ring = spiral + petal
+    let count = Double(petals)
+    let petalSteps = 64 * petals
+    for index in 1...petalSteps {
+      let u = Double(index) / Double(petalSteps)
+      let phi = angle + u * 2 * .pi
+      let psi = angle + .pi + u * 2 * .pi * (count + 1)
+      let wobble = 1 + 0.03 * sin(phi * 2 + 0.4)
+      let point = CGPoint(
+        x: center.x + (cos(phi) * ring + cos(psi) * petal) * wobble,
+        y: center.y + (sin(phi) * ring + sin(psi) * petal) * wobble)
+      path.addLine(to: point)
+    }
+    return path
   }
 }
 
