@@ -6,7 +6,7 @@ import SwiftUI
 /// ホーム（D101・D212・D219）。大きなボタンは もじ と ことば の2つだけ（学ぶ所）。
 /// 縦向きは、上の列 → キャラクターと吹き出し → もじ・ことば の順。
 /// 横向きは、縦横の比で切り替えて、左にキャラクターと吹き出し、右に もじ・ことば を置く。
-/// 上の列は、子どもが2人以上のときの名前の切り替え・たからもの・保護者用の歯車（小さく、うすく）。
+/// 上の列は、子どもが2人以上のときの名前の切り替え・コレクション・保護者用の歯車（小さく、うすく）。
 struct HomeView: View {
   /// おたのしみ ボックスが出ているあいだは、声の字幕を吹き出しに出さない。
   var showsTreatBox: Bool
@@ -17,7 +17,7 @@ struct HomeView: View {
   var onSwitchProfile: () -> Void
   /// 保護者用の画面を開く（歯車の2秒の長押し）。
   var onParent: () -> Void
-  /// 「たからもの」の ボタンの場所（画面全体の座標）。箱が、ここから飛び出して、ここへ戻る。
+  /// 「コレクション」の ボタンの場所（画面全体の座標）。箱が、ここから飛び出して、ここへ戻る。
   @Binding var treasureFrame: CGRect
 
   private let store = ProgressStore.shared
@@ -107,8 +107,15 @@ struct HomeView: View {
       }
       .frame(minWidth: 104, alignment: .leading)
       Spacer()
-      // たからもの（まち・いえ）: 集めた物が たまる ごほうびの場所（D212）。
-      TownEntryButton(action: onTown)
+      // コレクション（まち・いえ）: 集めた物が たまる コレクションの場所（D212・D229）。
+      // 何も集めていないあいだは、場所だけ空けて かくす（箱の飛び出す位置が動かない）。
+      ZStack {
+        if showsTown {
+          TownEntryButton(action: onTown).transition(.opacity)
+        }
+      }
+      .frame(width: 136, height: 136)
+      .animation(Motion.gentle, value: showsTown)
         .onGeometryChange(for: CGRect.self) {
           $0.frame(in: .global)
         } action: {
@@ -118,6 +125,11 @@ struct HomeView: View {
       HomeGear(action: onParent)
         .frame(minWidth: 104, alignment: .trailing)
     }
+  }
+
+  /// コレクションの ボタンを出すか。物かステッカーを1つでも集めたとき。おたのしみ ボックスが出ているあいだも出す（D229）。
+  private var showsTown: Bool {
+    showsTreatBox || !store.placed.isEmpty || !store.stickers.isEmpty
   }
 
   private var currentName: String {
@@ -249,18 +261,18 @@ private struct HomeButton: View {
   }
 }
 
-/// ホームの上の列の「たからもの」（D212）。集めた物が たまる ごほうびの場所（まち・いえ）の入口。
+/// ホームの上の列の「コレクション」（D212・D229）。集めた物が たまる コレクションの場所（まち・いえ）の入口。
 private struct TownEntryButton: View {
   var action: () -> Void
 
   var body: some View {
     Button(action: action) {
       VStack(spacing: 0) {
-        Image("part-takaramono")
+        Image("part-tab-machi")
           .resizable()
           .scaledToFit()
           .frame(width: 84, height: 66)
-        Text("プレゼント").font(.ui(18, bold: true)).foregroundStyle(Theme.ink)
+        Text("コレクション").font(.ui(18, bold: true)).foregroundStyle(Theme.ink)
           .lineLimit(1).minimumScaleFactor(0.75)
       }
       .frame(width: 136, height: 136)
@@ -269,7 +281,7 @@ private struct TownEntryButton: View {
       .contentShape(.circle)
     }
     .buttonStyle(.childPress)
-    .accessibilityLabel("プレゼント")
+    .accessibilityLabel("コレクション")
     .accessibilityIdentifier("townButton")
   }
 }

@@ -10,19 +10,15 @@ struct TreasureView: View {
   var onSelect: (TreasureTabs.Tab) -> Void
   /// いえの たんす（クローゼット）を押した。
   var onCloset: () -> Void
-  /// 何もない まちの案内から「ことば」へ。
-  var onKotoba: () -> Void
 
   var body: some View {
     GeometryReader { proxy in
       let width = proxy.size.width
       HStack(spacing: 0) {
-        TownView(
-          startsWithStickers: startsWithStickers, onKotoba: onKotoba, isActive: tab == .town
-        )
-        .frame(width: width)
-        // 見えていない方は、VoiceOver からも かくす。
-        .accessibilityHidden(tab != .town)
+        TownView(startsWithStickers: startsWithStickers, isActive: tab == .town)
+          .frame(width: width)
+          // 見えていない方は、VoiceOver からも かくす。
+          .accessibilityHidden(tab != .town)
         HouseView(onCloset: onCloset, isActive: tab == .house)
           .frame(width: width)
           .accessibilityHidden(tab != .house)

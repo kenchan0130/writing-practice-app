@@ -42,16 +42,16 @@ final class FlowTreatUITests: MojimachiUITestCase {
     XCTAssertTrue(element("stickerButton").waitForExistence(timeout: 10), "ステッカーのボタンが出ない")
     tap(button("もどる"), "まちの ←")
     // 5字では 1つだけ。もう箱は出ない（次は 10字）。
-    XCTAssertTrue(button("プレゼント").waitForExistence(timeout: 10), "ホームへ戻らない")
+    XCTAssertTrue(button("コレクション").waitForExistence(timeout: 10), "ホームへ戻らない")
     XCTAssertFalse(element("treatBoxOpening").waitForExistence(timeout: 1), "2つ目の箱が出た")
     // 貼ったステッカーは、まちに残っている。
-    tap(button("プレゼント"), "ホームの プレゼント")
+    tap(button("コレクション"), "ホームの コレクション")
     waitForTownStickers(1, "貼ったステッカーが残っていない")
   }
 
   /// あけずに閉じても、箱は たまらず、ホームに戻るたびに また出る。あけたあとは、どこを押しても閉じる（D212・D219）。
   @MainActor func testBoxReturnsAfterClosingAndDismissesAnywhere() {
-    relaunch(["-seedRecords", "5"])
+    relaunch(["-seedRecords", "5", "-seedStickers", "1"])
     let box = element("treatBoxOpening")
     XCTAssertTrue(box.waitForExistence(timeout: 10), "箱が出ない")
     // あける前は、後ろを押しても閉じない。右上の「×」で閉じる（D219）。
@@ -60,10 +60,10 @@ final class FlowTreatUITests: MojimachiUITestCase {
     // 「×」は要素の tap だと反応しないことがあるので（押せる場所は同じ）、真ん中を座標で押す。
     XCTAssertTrue(element("treatBoxDismiss").waitForExistence(timeout: 10), "箱の × が見つからない")
     element("treatBoxDismiss").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-    XCTAssertTrue(button("プレゼント").waitForExistence(timeout: 10), "閉じない")
+    XCTAssertTrue(button("コレクション").waitForExistence(timeout: 10), "閉じない")
     XCTAssertTrue(waitUntilGone(box), "閉じていない")
     // ほかの画面から戻ると、また出る。
-    tap(button("プレゼント"), "ホームの プレゼント")
+    tap(button("コレクション"), "ホームの コレクション")
     XCTAssertTrue(element("townScene").waitForExistence(timeout: 10))
     tap(button("もどる"), "まちの ←")
     XCTAssertTrue(box.waitForExistence(timeout: 10), "戻ったのに、箱が出ない")
@@ -72,14 +72,14 @@ final class FlowTreatUITests: MojimachiUITestCase {
     XCTAssertFalse(button("とじる").exists, "あけたあとに「とじる」が残っている")
     // どこを押しても閉じる。
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).tap()
-    XCTAssertTrue(button("プレゼント").waitForExistence(timeout: 10), "あけたあと、閉じない")
+    XCTAssertTrue(button("コレクション").waitForExistence(timeout: 10), "あけたあと、閉じない")
     XCTAssertTrue(waitUntilGone(box), "あけたあと、閉じない")
   }
 
   /// 入れ物から引っぱって まちに貼る。入れ物を開いているあいだに押すと、はがれる。
   @MainActor func testDragStickerToTownAndPeel() {
     relaunch(["-seedStickers", "3"])
-    tap(button("プレゼント"), "ホームの プレゼント")
+    tap(button("コレクション"), "ホームの コレクション")
     tap(element("stickerButton"), "まちの ステッカー")
     let scene = element("townScene")
     let item = element("stickerTrayItem-0")
@@ -128,7 +128,7 @@ final class FlowTreatUITests: MojimachiUITestCase {
   /// 夜のまち（星・月・あかりのついた窓・眠そうな主人公）が、止まらずに開く（§3.4）。転がる物を押しても止まらない。
   @MainActor func testNightTownOpens() {
     relaunch(["-townHour", "21", "-seedTown", "YES"])
-    tap(button("プレゼント"), "ホームの プレゼント")
+    tap(button("コレクション"), "ホームの コレクション")
     let scene = element("townScene")
     XCTAssertTrue(scene.waitForExistence(timeout: 10), "夜のまちが出ない")
     // 景色のあたりを 何か所か押す（転がる物があれば転がる。D133）。
@@ -143,7 +143,7 @@ final class FlowTreatUITests: MojimachiUITestCase {
   /// いえの なかにも、ステッカーを貼れる。はがすのも同じ（D213）。
   @MainActor func testStickerInHouse() {
     relaunch(["-seedStickers", "2"])
-    tap(button("プレゼント"), "ホームの プレゼント")
+    tap(button("コレクション"), "ホームの コレクション")
     tap(element("tabHouse"), "いえの タブ")
     let house = element("houseScene")
     XCTAssertTrue(house.waitForExistence(timeout: 10), "いえが出ない")

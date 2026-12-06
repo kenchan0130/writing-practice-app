@@ -1881,6 +1881,17 @@
         }
       }
     },
+    "コレクション": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collection"
+          }
+        }
+      }
+    },
     "まちに はる": {
       "extractionState": "manual",
       "localizations": {
@@ -2274,17 +2285,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Privacy policy"
-          }
-        }
-      }
-    },
-    "プレゼント": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Presents"
           }
         }
       }
