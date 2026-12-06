@@ -13,7 +13,7 @@ struct ZukanView: View {
   /// ことばを書く画面へ。
   var onWrite: (String) -> Void
   /// 鍵つきのことばを押した（鍵の画面へ）。
-  var onLocked: (Script) -> Void = { _ in }
+  var onLocked: (LockTarget) -> Void = { _ in }
 
   private let store = ProgressStore.shared
   private let purchases = PurchaseStore.shared
@@ -33,7 +33,8 @@ struct ZukanView: View {
   var body: some View {
     let counts = store.log.wordWriteCounts
     let sections = Zukan.sections(
-      index: WordArt.index, writtenCounts: counts, isLocked: isLocked)
+      index: WordArt.index, writtenCounts: counts,
+      availability: WordAccess.availability(entitlements: purchases.entitlements))
     ScrollViewReader { scroll in
       ScrollView {
         VStack(spacing: 28) {
@@ -204,7 +205,12 @@ struct ZukanView: View {
       }
       Button {
         closeDetail()
-        onWrite(word)
+        // 書いたあとで また鍵がかかったことば（返金など）は、書く画面でなく鍵のカードへ（D223）。
+        if let lock = WordAccess.lockTarget(of: word, entitlements: purchases.entitlements) {
+          onLocked(lock)
+        } else {
+          onWrite(word)
+        }
       } label: {
         Text("かく")
       }
@@ -221,7 +227,7 @@ struct ZukanView: View {
   private func englishChips(for word: String) -> some View {
     let entitlements = purchases.entitlements
     ForEach(EnglishWords.words(for: word), id: \.text) { english in
-      let lock = WordAccess.lockedScript(of: english.text, entitlements: entitlements)
+      let lock = WordAccess.lockTarget(of: english.text, entitlements: entitlements)
       Button {
         if let lock {
           closeDetail()
@@ -269,18 +275,18 @@ struct ZukanView: View {
     case .unwritten:
       VoicePlayer.shared.speak(.zukanHint)
     case .locked:
-      if let script = Self.script(of: entry.word) { onLocked(script) }
+      if let target = WordAccess.lockTarget(
+        of: entry.word, entitlements: purchases.entitlements)
+      {
+        onLocked(target)
+      }
     }
   }
 
   /// ことばを書くのに鍵がかかっているか（字のどれかが書けないとき）。
   /// おためしのことば（バス）は書けるので、鍵ではない（D93）。
   private func isLocked(_ word: String) -> Bool {
-    WordAccess.lockedScript(of: word, entitlements: purchases.entitlements) != nil
-  }
-
-  private static func script(of word: String) -> Script? {
-    WordAccess.script(of: word)
+    WordAccess.lockTarget(of: word, entitlements: purchases.entitlements) != nil
   }
 }
 

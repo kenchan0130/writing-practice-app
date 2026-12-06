@@ -3,6 +3,7 @@ import XCTest
 /// しりとりの1ターンを押して確かめる（D35・D45・D70・D182）。
 /// `-simulateWord YES` で、書く画面はお手本どおりに自動で書く。
 final class FlowShiritoriUITests: MojimachiUITestCase {
+  override var fakePurchases: String { "katakana" }
   override var extraLaunchArguments: [String] {
     ["-simulateWord", "YES"]
   }

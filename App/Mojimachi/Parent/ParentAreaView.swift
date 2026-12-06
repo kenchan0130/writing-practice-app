@@ -190,7 +190,11 @@ struct ParentAreaView: View {
 
   private var wishNotices: [WishNotice] {
     store.wishNotices(isOwned: { item in
-      Script(rawValue: item).map(PurchaseStore.shared.entitlements.isUnlocked) ?? false
+      switch LockTarget(wishItem: item) {
+      case .script(let script): PurchaseStore.shared.entitlements.isUnlocked(script)
+      case .hiraganaWords: PurchaseStore.shared.entitlements.hiraganaWordsOpen
+      case nil: false
+      }
     })
   }
 
@@ -230,7 +234,7 @@ struct ParentAreaView: View {
       store.profiles.profile(notice.profileID)?.displayName
       .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let who = name.isEmpty ? String(localized: "お子さま") : name
-    let item = Script(rawValue: notice.item)?.wishTitle ?? notice.item
+    let item = LockTarget(wishItem: notice.item)?.wishTitle ?? notice.item
     let date = notice.date.formatted(.dateTime.month().day())
     return String(localized: "\(who)が、\(item)をやりたがっています（\(date)）")
   }

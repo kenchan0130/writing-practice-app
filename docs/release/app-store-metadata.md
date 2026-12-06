@@ -31,7 +31,7 @@
 
 | 欄 | 文面 | 文字数 |
 |---|---|---|
-| プロモーションテキスト（上限170。審査なしで変えられる） | 書いた字が、ぱっと動きだす。ひらがなは ぜんぶ無料。広告なし・月額なし。ことばを書いて、自分だけの「まち」を にぎやかにしよう。 | 66 |
+| プロモーションテキスト（上限170。審査なしで変えられる） | 書いた字が、ぱっと動きだす。ひらがな46文字の練習は ずっと無料。広告なし・月額なし。ことばを書いて、自分だけの「まち」を にぎやかにしよう。 | 66 |
 | キーワード（上限100。画面には出ない） | `幼児,子供,あいうえお,なぞり書き,文字,勉強,書き方,アルファベット,英語,ABC,数字,平仮名,五十音,50音,ドリル,手書き,ペン,しりとり,図鑑,保育園,幼稚園,入学準備,年長,年中` | 95文字（UTF-8 で229バイト） |
 | キーワード（バイトの上限だった場合） | `幼児,子供,あいうえお,なぞり書き,五十音,平仮名,英語,ABC,数字,しりとり` | 40文字（96バイト） |
 
@@ -45,10 +45,10 @@
 
 ```
 はじめてのリリースです。
-ひらがなは、すべて無料。書いた字が うごきだす、文字の練習アプリです。
+ひらがな46文字の練習は、ずっと無料。書いた字が うごきだす、文字の練習アプリです。
 ・ひらがな・カタカナ・アルファベットと数字を、書き順どおりに練習
 ・書いたことばが、まちで うごきだす
-・「きょうの ことば」と「しりとり」
+・「しりとり」
 ・保護者用の画面が、英語でも使えます
 ```
 
@@ -57,8 +57,8 @@
 説明の最初の3行は D98 のとおり。**金額は書かない。今後足す言語の予告もしない。**
 
 ```
-ひらがなは、すべて無料。
-カタカナやアルファベットは、少し試してから、買い切りで追加できます。
+ひらがな46文字の練習はずっと無料。ことばは30語まで無料で、のこりの ことば・カタカナ・アルファベットと数字は アプリ内課金です。
+どれか1つ買い切りで追加すると、ひらがなの ことばと しりとりが ひらきます。
 広告なし・月額なし。
 
 「もじまち」は、書いた字が うごきだす、文字の練習アプリです。
@@ -74,20 +74,20 @@
 ・判定の厳しさは、保護者が子どもに合わせて選べます
 
 【文字の地図】
-・ひらがな（無料）／カタカナ／アルファベット（大文字・小文字）と数字
+・ひらがな（46文字は無料）／カタカナ／アルファベット（大文字・小文字）と数字
 ・あいうえお順の表と、おすすめの順で選べます
 ・書けた字は、たね → め → つぼみ → はな と育ちます
 
 【ことばで あそぶ】
 ・【要更新: 実際の語数】約300のことばを、場所とテーマから選んで書けます
-・ひらがなのことばは、どのテーマも無料です
-・「きょうの ことば」と「しりとり」で、毎日ちがうことばに出会えます
+・ひらがなのことばは、30語まで無料です。のこりは、どれか1つの購入（カタカナ・アルファベットと数字・すべての文字）で開きます
+・「しりとり」で、ことばに出会えます（購入で開きます）
 ・声で読んでくれるので、字が読めなくても遊べます
 
 【保護者の方へ】
 ・広告も、ほかの会社の分析ツールも入っていません
 ・購入や設定は、かけ算の確認を通った保護者用の画面だけでできます。子どもの画面には、価格も購入ボタンも出ません
-・カタカナ・アルファベットと数字は、おためしの字とことばで試してから、買い切りで追加できます。月額はありません
+・カタカナ・アルファベットと数字は、おためしの字とことばで試してから、買い切りで追加できます。どれを買っても、ひらがなのことばと しりとりが ひらきます。月額はありません
 ・学習の記録は、iPad と、保護者の iCloud の中だけに保存します（オフにもできます）。運営者は見られません
 ・子どもが書いた字の記録と、育ちを見られます
 ・家族のiPadで使えます（ファミリー共有）。Apple Pencil にも、指にも対応しています
@@ -108,7 +108,7 @@
 |---|---|---|
 | 名前 | Mojimachi: Hiragana Writing | 27（30） |
 | サブタイトル | Write kana, watch them move | 27（30） |
-| プロモーションテキスト（審査なしで変えられる） | Letters you write come alive. Hiragana is free. No ads, no subscription. Write words and fill your own little town. | 115（170） |
+| プロモーションテキスト（審査なしで変えられる） | Letters you write come alive. Practicing hiragana is always free. No ads, no subscription. Write words and fill your own little town. | 115（170） |
 | キーワード | `katakana,japanese,stroke order,tracing,alphabet,ABC,numbers,preschool,kids,nihongo,handwriting` | 94（100） |
 | サポート URL | `https://kenchan0130.github.io/apps/mojimachi` | |
 | プライバシーポリシー URL | `https://kenchan0130.github.io/apps/mojimachi/privacy/en` | |
@@ -125,8 +125,8 @@
 ```
 Mojimachi helps young children learn to write Japanese hiragana, katakana, and the alphabet. Please note: the child-facing screens and voices are in Japanese. The parent area is available in English.
 
-Hiragana is completely free.
-You can try a few letters from each pack for free, then add Katakana, the alphabet and numbers with a one-time purchase.
+Practicing all 46 hiragana letters is free forever. 30 words are free too; the rest of the words, Katakana, and the alphabet and numbers are in-app purchases.
+Any one purchase also opens the rest of the hiragana words and Shiritori. You can try a few letters from each pack for free first.
 No ads. No subscriptions.
 
 Write a word, and the lines you drew gather and turn into a moving picture. What you write joins "My Town", which grows busier with every word.
@@ -139,20 +139,20 @@ GENTLE STROKE-ORDER PRACTICE
 - Parents can choose how strict the feedback is
 
 LETTER MAP
-- Hiragana (free), katakana, alphabet (upper and lower case), and numbers
+- Hiragana (46 letters, free), katakana, alphabet (upper and lower case), and numbers
 - Choose from the a-i-u-e-o (gojuon) chart or a suggested order
 - Each letter grows from seed to sprout to bud to flower
 
 WORDS
 - [UPDATE: actual number] About 300 words to write, arranged by place and theme
-- All hiragana words are free
-- "Word of the Day" and Shiritori (a Japanese word-chain game) bring new words every day
+- 30 hiragana words are free. The rest open with any one purchase (Katakana, Alphabet and Numbers, or All Letters)
+- Shiritori (a Japanese word-chain game) opens with any one purchase
 - Words are read aloud in Japanese, so children who cannot read yet can play
 
 FOR PARENTS (IN ENGLISH)
 - No ads and no third-party analytics
 - Purchases and settings are only in the parent area, behind a multiplication question. Child screens never show prices or buy buttons
-- Try a few letters and one word from each paid pack first. One-time purchases, no subscription
+- Try a few letters and one word from each paid pack first. One-time purchases, no subscription. Any purchase opens the rest of the hiragana words and Shiritori
 - Learning records are stored only on the iPad and in the parent's own iCloud (you can turn this off). The developer cannot see them
 - See which letters your child has written, how they improved, and which ones are tricky
 - Works with Apple Pencil or a finger
@@ -204,12 +204,14 @@ Welcome to Mojimachi!
 
 | 商品 | 日本語の表示名（D98） | 英語の表示名（`Mojimachi.storekit` の `en_US` と同じ。D186。用語集: すべての文字＝All Letters） | 説明（D98） |
 |---|---|---|---|
-| katakana | カタカナ | Katakana | カタカナの字が書けます。（ことばを入れたら足す）／ Write all the Katakana letters. |
-| abc | アルファベットと数字 | Alphabet and Numbers | アルファベットと数字の字が書けます。（えいごのことばを入れたら足す）／ Write the alphabet letters and numbers. |
-| all | すべての文字 | All Letters | いまある文字と、これから追加する文字が、すべて使えます。／ Every letter now, plus letters added later.（ASC の説明は55字まで。アプリの購入画面の英語は長い文のまま） |
+| katakana | カタカナ | Katakana | カタカナの字が書けます。ひらがなのことば約380語としりとりも開きます。／ Write Katakana. Opens 380 Hiragana words, Shiritori.（D223。ASC の説明は55字まで） |
+| abc | アルファベットと数字 | Alphabet and Numbers | アルファベットと数字が書けます。ひらがなのことば約380語としりとりも開きます。／ Write ABC and numbers. Opens 380 Hiragana words.（D223） |
+| all | すべての文字 | All Letters | 今ある文字も、これから増える文字も。ひらがなのことば約380語としりとりも開きます。／ All letters, now and later. Opens 380 Hiragana words.（D223。ASC の説明は55字まで） |
 | all.owner1 | すべての文字（1つ購入済みの方） | All Letters (pack owners) | 同上 |
 
 - **名前と説明は D98 にそろえた（D183）**: `Mojimachi.storekit`・購入画面（`PurchaseView.swift`。StoreKit の名前を優先して出す）・この表。説明は、いまのアプリにある中身（字）だけを書く。カタカナ・ABC のことば、すうじ あそび、ずかんは、作ってから足す（D72）。ASC にも、この名前と説明を入れた（2026-11-27）。
+- **約380語（D223）**: 鍵のひらがなのことばの数（418語 − 無料の30語 = 388語）を10語きざみで切り捨てた数。ことばを足したら、購入画面（自動で数える）・`Mojimachi.storekit`・ASC の説明・この表の数を、同じ数にそろえる。
+- **どの商品でも、ひらがなのことば（無料の30語のほか）としりとりが開く**（D223）。新しい商品は作らない。
 - 各商品に、審査用のスクリーンショット（保護者用の購入画面）が要る。
 - 子どもの画面に価格・購入は出ない。購入は保護者用の画面の「購入」だけ（確認済み。§8）。
 
@@ -325,7 +327,14 @@ Everything that involves purchases, settings, external links, and learning recor
 
 IN-APP PURCHASES
 Purchases are only in Parent Area > Purchase (購入), after the parental gate. Child-facing screens never show prices or buy buttons. When a child taps a locked letter, the app only says "ask a grown-up" and records the wish. It never opens a purchase screen. We do not use promoted in-app purchases.
+Hiragana letters are always free, and 30 hiragana words are free. The rest of the hiragana words and Shiritori (word chain) open with ANY ONE active purchase (Katakana, Alphabet and Numbers, or either All Letters product). Locked words are shown asleep with a lock mark; tapping one only shows the "ask a grown-up" card and records the wish (at most once a day). The spoken line "ask a grown-up" plays at most once a day; after that the card is shown silently. Child screens never show prices or buy buttons, anywhere.
 There are four non-consumable products. "All Letters (One Pack Owned)" is shown only after the user owns one pack, as a cheaper way to get the second pack. In the sandbox, buy one pack first to see it.
+
+HOW TO CHECK THAT ANY PURCHASE OPENS THE HIRAGANA WORDS (SANDBOX)
+1. Fresh install, signed in with a Sandbox Apple Account. Home > "ことば" > "おうち" > "いえで かう いきもの": "いぬ" and "ねこ" can be written; "うさぎ" is shown asleep. Tapping it shows "この ことばは まだ ねむっているよ" with no price. The "しりとり" entrance is also asleep.
+2. Parent area (see above) > Purchase. The headline above the products says that any purchase opens the Hiragana words and Shiritori. Buy "Katakana".
+3. Back to the child screens: "うさぎ" can now be written, and "しりとり" opens. Katakana words open; Alphabet words stay asleep.
+4. Refund or revoke the purchase in Sandbox (Settings > Developer > Sandbox Apple Account > Manage > Clear Purchase History, or Xcode > Transaction Manager). With no active purchase left, new hiragana words (outside the free 30) are asleep again. Things the child already collected stay.
 
 EXTERNAL LINKS
 All links are in Parent Area > Support, behind the parental gate: the support page, the privacy policy, and a Google Form for contact. Links open in Safari, outside the app. A parent decides whether to send it.

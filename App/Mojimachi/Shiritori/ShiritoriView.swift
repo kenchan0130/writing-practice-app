@@ -14,7 +14,7 @@ struct ShiritoriView: View {
   /// 選んだことばを書く画面へ。
   var onWrite: (String) -> Void
   /// 鍵のかかった候補を押した（影絵。「おねがい」の画面を出す。D3・D160）。
-  var onLocked: (Script) -> Void
+  var onLocked: (LockTarget) -> Void
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -203,8 +203,11 @@ struct ShiritoriView: View {
   // MARK: - 動き
 
   private func pick(_ card: ShiritoriWord) {
-    if card.isLocked {
-      onLocked(ShiritoriWords.script(of: card.text) ?? .katakana)
+    if card.isLocked,
+      let lock = WordAccess.lockTarget(
+        of: card.text, entitlements: PurchaseStore.shared.entitlements)
+    {
+      onLocked(lock)
       return
     }
     store.send(.picked(card.text))

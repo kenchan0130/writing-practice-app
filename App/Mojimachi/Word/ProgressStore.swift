@@ -673,6 +673,14 @@ final class ProgressStore {
     lastSaved = records.lastSaved
   }
 
+  /// この子が、きょう、そのことで おねがいを押したか（ことばの鍵は、1日に1回まで。D223）。
+  func hasWishedToday(item: String, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+    wishes.contains {
+      $0.profileID == currentProfileID && $0.item == item
+        && calendar.isDate($0.date, inSameDayAs: now)
+    }
+  }
+
   /// 保護者用の画面に出す おねがい（買ったものは除く。最新の日だけ。D54・D160）。
   func wishNotices(isOwned: (String) -> Bool) -> [WishNotice] {
     WishNotice.notices(

@@ -14,6 +14,33 @@ public enum Script: String, Sendable, Hashable, Codable, CaseIterable {
   public static let paid: [Script] = [.katakana, .abc]
 }
 
+/// 鍵のカードが指すもの（D223）。字の鍵は文字の種類（パック）、ことばの鍵は「ひらがなのことば」。
+/// ひらがなの字はいつも無料なので、`Script` だけでは ひらがなのことばの鍵を言えない。
+public enum LockTarget: Sendable, Hashable {
+  /// 有料の文字の種類（字の鍵、カタカナ・英語のことばの鍵）。
+  case script(Script)
+  /// 無料の30語のほかの、ひらがなのことば（どれか1つの購入で開く）。
+  case hiraganaWords
+
+  /// 「おねがい」の記録に残す名前（`Wish.item`）。
+  public var wishItem: String {
+    switch self {
+    case .script(let script): script.rawValue
+    case .hiraganaWords: "hiraganaWords"
+    }
+  }
+
+  public init?(wishItem: String) {
+    if wishItem == "hiraganaWords" {
+      self = .hiraganaWords
+    } else if let script = Script(rawValue: wishItem), script != .hiragana {
+      self = .script(script)
+    } else {
+      return nil
+    }
+  }
+}
+
 /// 商品（M1。D91）。
 public enum ProductID: String, Sendable, Hashable, Codable, CaseIterable {
   case katakanaPack = "io.github.kenchan0130.mojimachi.pack.katakana"
@@ -44,7 +71,7 @@ public enum ProductID: String, Sendable, Hashable, Codable, CaseIterable {
 }
 
 /// 購入の記録1つ。
-public struct Purchase: Sendable, Hashable {
+public struct Purchase: Sendable, Hashable, Codable {
   public var product: ProductID
   /// Apple の購入記録の最初の購入日（D96）。
   public var originalPurchaseDate: Date
@@ -88,6 +115,11 @@ public struct Entitlements: Sendable, Hashable {
     return Set(beforeRise.compactMap(\.product.script)).isSuperset(of: Script.paid)
   }
 
+  /// ひらがなのことばが、ぜんぶ開いているか（D223）。どれか1つでも、取り消されていない購入があれば開く
+  /// （カタカナ・アルファベットと数字・すべての文字のどれでも。家族の共有の購入も数える）。
+  /// 返金などで購入がなくなれば、また鍵がかかる（手に入れた物は消えない。D69）。
+  public var hiraganaWordsOpen: Bool { !active.isEmpty }
+
   /// 文字の種類が全部使えるか。
   public func isUnlocked(_ script: Script) -> Bool {
     script == .hiragana || allOpen || ownedPacks.contains(script)
@@ -99,11 +131,21 @@ public struct Entitlements: Sendable, Hashable {
     isUnlocked(script) || insideTrialWord || Trial.characters(for: script).contains(char)
   }
 
-  /// ことばが書けるか（D7・D90・D93・D199）。文字の種類（パック）が開いているか、おためしのことば
+  /// ことばが書けるか（D7・D90・D93・D199・D223）。文字の種類（パック）が開いているか、おためしのことば
   /// （カタカナは「バス」、アルファベットは「cat」）のときだけ書ける。字が全部おためしの字でも、ことばは書けない
   /// （おためしの字は、字の練習のためのもの）。おためしのことばの中では、おためしでない字も書ける。
+  /// ひらがなのことばは、無料の30語（`FreeWords`）か、どれか1つの購入があるとき書ける（D223）。
   public func canWrite(word: String, in script: Script) -> Bool {
-    isUnlocked(script) || Trial.isTrialWord(word, in: script)
+    switch script {
+    case .hiragana: hiraganaWordsOpen || FreeWords.contains(word)
+    case .katakana, .abc: isUnlocked(script) || Trial.isTrialWord(word, in: script)
+    }
+  }
+
+  /// ことばに鍵がかかっているとき、鍵のカードが何を指すか（D223）。書けるなら nil。
+  public func lockTarget(word: String, in script: Script) -> LockTarget? {
+    guard !canWrite(word: word, in: script) else { return nil }
+    return script == .hiragana ? .hiraganaWords : .script(script)
   }
 
   /// すうじ あそびができるか（D45・D90）。アルファベットと数字のパックを持っているか、「1」だけ（おためし）。
@@ -156,4 +198,21 @@ public enum Trial {
     case .abc: "cat"
     }
   }
+}
+
+/// 無料のひらがなのことば（D223）。固定の30語。すべての場所・種類にまたがる。公開後は減らさない（増やすのはよい）。
+/// 絵があること・場所と種類がそろうことは、テストで確かめる。
+public enum FreeWords {
+  /// 無料のことば（見せる順）。
+  public static let words: [String] = [
+    "でんしゃ", "くるま", "しょうぼうしゃ", "ひこうき", "いえ", "しんごう", "にじ", "ほし", "つき", "ぞう",
+    "きりん", "うし", "くま", "いぬ", "ねこ", "ちょう", "さくら", "にんじん", "りんご", "おにぎり",
+    "やま", "くじら", "かえる", "ぼうし", "にんじゃ", "いす", "て", "ぶらんこ", "たいこ", "はなび",
+  ]
+
+  public static let count = 30
+
+  public static func contains(_ word: String) -> Bool { set.contains(word) }
+
+  private static let set: Set<String> = Set(words)
 }

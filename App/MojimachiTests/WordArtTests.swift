@@ -1,4 +1,5 @@
 import ContentModel
+import EntitlementKit
 import Testing
 import UIKit
 
@@ -14,6 +15,14 @@ struct WordArtTests {
     for item in WordArt.words {
       #expect(!item.asset.isEmpty, "\(item.entry.text): 名前がない")
       #expect(UIImage(named: WordArt.assetName(item)) != nil, "\(item.entry.text): \(item.asset)")
+    }
+  }
+
+  @Test("無料の30語は、どれも絵がある（D223）")
+  func freeWordsHaveArt() {
+    for word in FreeWords.words {
+      #expect(WordArt.hasArt(word), "\(word)")
+      #expect(UIImage(named: WordArt.assetName(for: word)) != nil, "\(word)")
     }
   }
 

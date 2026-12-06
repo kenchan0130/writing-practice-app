@@ -9,6 +9,8 @@ public enum VoiceLine: String, CaseIterable, Sendable {
   case onboardingHello
   /// 鍵のかかった字を触ったとき。
   case locked
+  /// 鍵のかかったことばを触ったとき（D223）。
+  case lockedWord
   /// 鍵の画面で「おねがい」を押したあと。
   case lockThanks
   /// しりとりを始めるとき（キャラクター。D57）。
@@ -42,6 +44,7 @@ public enum VoiceLine: String, CaseIterable, Sendable {
     case .onboardingDone: "できたね！ まちに きたよ"
     case .onboardingHello: "こんにちは！ いっしょに かこうね"
     case .locked: "この もじで あそびたいときは、おとなのひとに おねがいしてね"
+    case .lockedWord: "この ことばで あそびたいときは、おとなのひとに おねがいしてね"
     case .lockThanks: "おねがい できたよ"
     case .shiritoriStart: "しりとり しよう！"
     case .shiritoriKore: "これ！"

@@ -44,6 +44,8 @@ struct PurchaseFlowTests {
     await store.refresh()
     #expect(store.entitlements.isUnlocked(.katakana))
     #expect(store.entitlements.offers == [.allOpenForOneOwner])
+    // どれか1つ買うと、ひらがなのことばが全部開く（D223）。
+    #expect(WordAccess.canWrite("うさぎ", entitlements: store.entitlements))
 
     try session.refundTransaction(identifier: UInt(transaction.id))
     // 返金の反映は少し遅れるので、待ちながら読み直す。
@@ -52,6 +54,27 @@ struct PurchaseFlowTests {
       await store.refresh()
     }
     #expect(!store.entitlements.isUnlocked(.katakana))
+    // 最後の購入がなくなったら、ひらがなのことばは また鍵（無料の30語は残る。D223）。
+    #expect(!WordAccess.canWrite("うさぎ", entitlements: store.entitlements))
+    #expect(WordAccess.canWrite("ねこ", entitlements: store.entitlements))
+  }
+
+  @Test("買う前は、ひらがなのことば（無料の30語のほか）に鍵。カタカナを買うと開く", .timeLimit(.minutes(1)))
+  func hiraganaWordsOpenWithAnyPurchase() async throws {
+    let session = try Self.session()
+    defer { withExtendedLifetime(session) {} }
+    let store = PurchaseStore(observesStore: false)
+    await store.refresh()
+    #expect(!WordAccess.canWrite("うさぎ", entitlements: store.entitlements))
+    #expect(WordAccess.lockTarget(of: "うさぎ", entitlements: store.entitlements) == .hiraganaWords)
+    _ = try await session.buyProduct(identifier: ProductID.katakanaPack.rawValue)
+    // 購入の一覧への反映は少し遅れるので、待ちながら読み直す。
+    for _ in 0..<20 where !store.entitlements.isUnlocked(.katakana) {
+      try await Task.sleep(for: .milliseconds(250))
+      await store.refresh()
+    }
+    #expect(WordAccess.canWrite("うさぎ", entitlements: store.entitlements))
+    #expect(WordAccess.lockTarget(of: "うさぎ", entitlements: store.entitlements) == nil)
   }
 
   /// 購入の画面（Apple Account のサインイン）を出さずに、試験用の接続で買う処理。

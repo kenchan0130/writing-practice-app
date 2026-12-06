@@ -10,7 +10,7 @@ struct CharacterCardView: View {
   /// 「ことばを さがす」（もじから さがす。D181）。
   var onSearch: () -> Void = {}
   /// 鍵のかかったことばを押した（鍵の画面へ。D93・D160）。
-  var onLocked: (EntitlementKit.Script) -> Void = { _ in }
+  var onLocked: (LockTarget) -> Void = { _ in }
 
   /// その字を「書けた」か（なぞって かけた以上）。書けた字だけ、ことばを さがせる。
   private var canSearch: Bool {
@@ -23,7 +23,7 @@ struct CharacterCardView: View {
 
   /// その字を含むことば。アルファベットは英語のことば（大文字も小文字も同じ字として探す。D199）。
   /// 開いていることばを先に、鍵のことばは影絵で2枚まで（D93）。
-  private var words: [(item: WordArt.Item, script: EntitlementKit.Script?)] {
+  private var words: [(item: WordArt.Item, script: LockTarget?)] {
     let texts: [String]
     if KanaTable.script(of: char) == .abc {
       let lower = Character(char.lowercased())
@@ -34,10 +34,10 @@ struct CharacterCardView: View {
     let entitlements = PurchaseStore.shared.entitlements
     return WordSearch.arranged(
       texts.filter(WordArt.hasArt),
-      isLocked: { WordAccess.lockedScript(of: $0, entitlements: entitlements) != nil }
+      isLocked: { WordAccess.lockTarget(of: $0, entitlements: entitlements) != nil }
     ).compactMap { result in
       WordArt.item(named: result.word).map {
-        ($0, WordAccess.lockedScript(of: result.word, entitlements: entitlements))
+        ($0, WordAccess.lockTarget(of: result.word, entitlements: entitlements))
       }
     }
   }
