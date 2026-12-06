@@ -95,15 +95,15 @@ struct ToyBoxTests {
     #expect(shelf.boxed.first == Self.id(3))
   }
 
-  @Test("しまうと、おもちゃばこの いちばん新しい物が その置き場所に入る")
+  @Test("しまうと、その置き場所は空く。おもちゃばこの物は自動では出ない（D233）")
   func putAway() {
     let items = Self.items(6)
     let put = ToyBoxMove(
       date: Self.base.addingTimeInterval(3600), objectID: Self.id(5), action: .putAway)
     let shelf = ToyBox.arrange(items: items, moves: [put], capacity: 4)
-    #expect(shelf.slots == [Self.id(4), Self.id(1), Self.id(2), Self.id(3)])
-    #expect(shelf.boxed.contains(Self.id(5)))
-    // おもちゃばこが空なら、置き場所が空く。
+    #expect(shelf.slots == [Self.id(4), nil, Self.id(2), Self.id(3)])
+    // しまった物が、おもちゃばこの いちばん左（新しい）。
+    #expect(shelf.boxed == [Self.id(5), Self.id(1), Self.id(0)])
     let few = ToyBox.arrange(
       items: Self.items(2),
       moves: [
@@ -111,6 +111,71 @@ struct ToyBoxTests {
       ], capacity: 4)
     #expect(few.slots == [nil, Self.id(1), nil, nil])
     #expect(few.boxed == [Self.id(0)])
+  }
+
+  @Test("続けて2つしまっても、しまった物は戻らない。空いた所は空のまま")
+  func putAwayTwice() {
+    let items = Self.items(6)
+    var moves: [ToyBoxMove] = []
+    for (offset, n) in [5, 4].enumerated() {
+      moves += ToyBox.putAway(
+        Self.id(n), items: items, moves: moves, capacity: 4,
+        date: Self.base.addingTimeInterval(3600 + Double(offset)))
+    }
+    #expect(moves.count == 2)
+    let shelf = ToyBox.arrange(items: items, moves: moves, capacity: 4)
+    #expect(shelf.slots == [nil, nil, Self.id(2), Self.id(3)])
+    #expect(shelf.boxed == [Self.id(4), Self.id(5), Self.id(1), Self.id(0)])
+  }
+
+  @Test("しまうのは、出ている物だけ。時計が古くても いちばん新しい行になる")
+  func putAwayRows() {
+    let items = Self.items(6)
+    #expect(
+      ToyBox.putAway(Self.id(0), items: items, moves: [], capacity: 4, date: Self.base).isEmpty)
+    #expect(
+      ToyBox.putAway(Self.id(99), items: items, moves: [], capacity: 4, date: Self.base).isEmpty)
+    let rows = ToyBox.putAway(Self.id(5), items: items, moves: [], capacity: 4, date: Self.base)
+    #expect(rows.count == 1 && rows[0].action == .putAway)
+    #expect(rows[0].date > Self.item(5).date)
+  }
+
+  @Test("新しい物は、しまって空いた所へ出る。空きがなければ、出してからいちばん長い物が箱へ")
+  func newItemAfterPutAway() {
+    var items = Self.items(4)
+    var moves = ToyBox.putAway(
+      Self.id(1), items: items, moves: [], capacity: 4, date: Self.base.addingTimeInterval(3600))
+    items.append(ToyBoxItem(id: Self.id(10), word: "w10", date: Self.base.addingTimeInterval(7200)))
+    var shelf = ToyBox.arrange(items: items, moves: moves, capacity: 4)
+    #expect(shelf.slots == [Self.id(0), Self.id(10), Self.id(2), Self.id(3)])
+    #expect(shelf.boxed == [Self.id(1)])
+    // 空きがない（しまった物が1つもない）ときは、いちばん古い物が箱へ。
+    items.append(ToyBoxItem(id: Self.id(11), word: "w11", date: Self.base.addingTimeInterval(7300)))
+    shelf = ToyBox.arrange(items: items, moves: moves, capacity: 4)
+    #expect(shelf.shown.contains(Self.id(11)))
+    #expect(shelf.boxed.contains(Self.id(0)))
+    // しまった物を出すと、空きがあれば入れ替わりは起きない。
+    moves = ToyBox.putAway(
+      Self.id(1), items: Self.items(4), moves: [], capacity: 4,
+      date: Self.base.addingTimeInterval(3600))
+    let out = ToyBox.takeOut(
+      Self.id(1), items: Self.items(4), moves: moves, capacity: 4,
+      date: Self.base.addingTimeInterval(7200))
+    #expect(out.map(\.action) == [.takeOut])
+  }
+
+  @Test("2台の行を合わせても、しまった結果は同じ（順番に関係しない）")
+  func putAwayMerged() {
+    let items = Self.items(6)
+    let a = ToyBoxMove(
+      date: Self.base.addingTimeInterval(3600), objectID: Self.id(5), action: .putAway)
+    let b = ToyBoxMove(
+      date: Self.base.addingTimeInterval(3600), objectID: Self.id(4), action: .putAway)
+    let c = ToyBoxMove(
+      date: Self.base.addingTimeInterval(3700), objectID: Self.id(5), action: .takeOut)
+    #expect(
+      ToyBox.arrange(items: items, moves: [a, b, c], capacity: 4)
+        == ToyBox.arrange(items: items, moves: [c, b, a, a], capacity: 4))
   }
 
   @Test("行の並びがちがっても、同じ行なら同じ結果（2台の iPad。D82）")

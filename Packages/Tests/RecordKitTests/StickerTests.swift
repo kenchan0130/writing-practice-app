@@ -223,4 +223,114 @@ struct StickerTests {
     #expect(StickerBook.clamped(x: 3.5, y: 0.4, maxX: 3) == (3, 0.4))
     #expect(StickerBook.clamped(x: .nan, y: .infinity) == (0, 0))
   }
+
+  /// `count` 枚を手に入れて、`surface` に 1枚ずつ（手に入れた順に）貼る。行は 1つの配列にして返す。
+  private func stuck(_ count: Int, on surface: StickerEvent.Surface = .town) -> (
+    events: [StickerEvent], ids: [UUID]
+  ) {
+    var events: [StickerEvent] = []
+    var ids: [UUID] = []
+    for n in 0..<count {
+      let star = StickerEvent(
+        date: now.addingTimeInterval(Double(n)), action: .earned, sticker: "hoshi")
+      ids.append(star.id)
+      events.append(star)
+      events += StickerBook.placeEvents(
+        star.id, on: surface, x: 0.5, y: 0.5, events: events,
+        date: now.addingTimeInterval(Double(n)))
+    }
+    return (events, ids)
+  }
+
+  @Test("上限は まち 48・いえ 16・ずかん 16")
+  func limits() {
+    #expect(StickerBook.limit(for: .town) == 48)
+    #expect(StickerBook.limit(for: .house) == 16)
+    #expect(StickerBook.limit(for: .zukan) == 16)
+  }
+
+  @Test("上限まで貼っても、押し出されない。1枚こえると、いちばん前に貼った1枚が入れ物にもどる（なくならない）")
+  func overLimit() {
+    let full = stuck(16, on: .house)
+    #expect(full.events.filter { $0.action == .removed }.isEmpty)
+    #expect(StickerBook.owned(full.events).allSatisfy { $0.placement != nil })
+    var events = full.events
+    let extra = StickerEvent(date: now.addingTimeInterval(100), action: .earned, sticker: "heart")
+    events.append(extra)
+    let rows = StickerBook.placeEvents(
+      extra.id, on: .house, x: 0.2, y: 0.2, events: events, date: now.addingTimeInterval(100))
+    #expect(rows.map(\.action) == [.placed, .removed])
+    #expect(rows[1].itemID == full.ids[0])
+    events += rows
+    let owned = StickerBook.owned(events)
+    #expect(owned.count == 17)
+    #expect(owned.filter { $0.placement != nil }.count == 16)
+    #expect(owned.first { $0.id == full.ids[0] }?.placement == nil)
+    #expect(owned.first { $0.id == extra.id }?.placement?.surface == .house)
+    // ほかの場所の上限は べつ。
+    #expect(StickerBook.owned(stuck(48, on: .town).events).allSatisfy { $0.placement != nil })
+  }
+
+  @Test("貼りなおしても、押し出されない（場所が同じなら枚数は増えない）")
+  func replace() {
+    let full = stuck(16, on: .zukan)
+    let rows = StickerBook.placeEvents(
+      full.ids[3], on: .zukan, x: 0.9, y: 0.9, events: full.events,
+      date: now.addingTimeInterval(100))
+    #expect(rows.count == 1)
+    #expect(
+      StickerBook.placeEvents(UUID(), on: .town, x: 0, y: 0, events: full.events, date: now).isEmpty
+    )
+  }
+
+  @Test("2台の行が合わさって上限をこえても、新しく貼った N 枚だけが貼ってある（行の順に関係しない）")
+  func mergedOverLimit() {
+    let a = stuck(16, on: .house)
+    // もう1台: 同じ場所に、あとから 10枚（それぞれ 押し出しは 知らない）。
+    var b: [StickerEvent] = []
+    var bIDs: [UUID] = []
+    for n in 0..<10 {
+      let star = StickerEvent(
+        date: now.addingTimeInterval(1000 + Double(n)), action: .earned, sticker: "heart")
+      bIDs.append(star.id)
+      b.append(star)
+      b.append(
+        StickerEvent(
+          date: now.addingTimeInterval(1000.5 + Double(n)), action: .placed, itemID: star.id,
+          surface: .house, x: 0.3, y: 0.3))
+    }
+    let merged = StickerBook.owned(a.events + b)
+    #expect(merged.filter { $0.placement != nil }.count == 16)
+    // 新しい 10枚と、前の台の 新しい 6枚。
+    #expect(Set(merged.filter { $0.placement != nil }.map(\.id)) == Set(bIDs + a.ids.suffix(6)))
+    #expect(
+      Set(StickerBook.owned((b + a.events).reversed()).filter { $0.placement != nil }.map(\.id))
+        == Set(bIDs + a.ids.suffix(6)))
+  }
+
+  @Test("上限で隠れていた1枚は、1枚はがしても戻らない（はがした行も足す）")
+  func hiddenStaysHidden() {
+    let a = stuck(16, on: .house)
+    var b: [StickerEvent] = []
+    var bIDs: [UUID] = []
+    for n in 0..<3 {
+      let star = StickerEvent(
+        date: now.addingTimeInterval(1000 + Double(n)), action: .earned, sticker: "heart")
+      bIDs.append(star.id)
+      b.append(star)
+      b.append(
+        StickerEvent(
+          date: now.addingTimeInterval(1000.5 + Double(n)), action: .placed, itemID: star.id,
+          surface: .house, x: 0.3, y: 0.3))
+    }
+    let events = a.events + b
+    let rows = StickerBook.removeEvents(
+      bIDs[2], events: events, date: now.addingTimeInterval(2000))
+    #expect(rows.count == 4)
+    let after = StickerBook.owned(events + rows)
+    #expect(after.filter { $0.placement != nil }.count == 15)
+    #expect(after.first { $0.id == a.ids[0] }?.placement == nil)
+    #expect(after.first { $0.id == a.ids[3] }?.placement != nil)
+    #expect(StickerBook.removeEvents(UUID(), events: events, date: now).isEmpty)
+  }
 }

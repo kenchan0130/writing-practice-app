@@ -47,7 +47,7 @@ public struct ToyBoxItem: Sendable, Hashable, Identifiable {
 public struct ToyBoxShelf: Sendable, Equatable {
   /// 置き場所ごとの物（空いていれば nil）。数は、その場所の上限。
   public var slots: [UUID?]
-  /// おもちゃばこの中（出していた時間が新しい順）。
+  /// おもちゃばこの中。いちばん新しく出した・しまった物が先頭（しまった物が先頭になる。D233）。
   public var boxed: [UUID]
 
   public init(slots: [UUID?], boxed: [UUID]) {
@@ -80,7 +80,7 @@ public enum ToyBox {
   ///
   /// - 手に入れた物と、出した物は、空いている置き場所（番号の小さい順）に入る。
   /// - いっぱいなら、出してからいちばん長い物が おもちゃばこに入り、その置き場所に入る。
-  /// - しまった物の置き場所には、おもちゃばこの中の、いちばん新しく出していた物が入る。
+  /// - 自分でしまった物の置き場所は、空のまま（箱の物を 自動では出さない。D233）。
   /// - 時間が同じ行は、物の ID の順（どの iPad でも同じ順）。
   public static func arrange(items: [ToyBoxItem], moves: [ToyBoxMove], capacity: Int) -> ToyBoxShelf
   {
@@ -103,8 +103,6 @@ public enum ToyBox {
     var slots = [UUID?](repeating: nil, count: capacity)
     /// 最後に出した順の番号（大きいほど新しい）。
     var lastOut: [UUID: Int] = [:]
-    /// 自分でしまった物。
-    var stored = Set<UUID>()
     var arrived = Set<UUID>()
 
     func oldestSlot() -> Int? {
@@ -118,7 +116,6 @@ public enum ToyBox {
       switch event.order {
       case 0, 1:
         arrived.insert(id)
-        stored.remove(id)
         lastOut[id] = step
         guard capacity > 0, !slots.contains(id) else { continue }
         if let free = slots.firstIndex(of: nil) {
@@ -127,14 +124,11 @@ public enum ToyBox {
           slots[oldest] = id
         }
       default:
-        guard arrived.contains(id) else { continue }
-        stored.insert(id)
-        guard let index = slots.firstIndex(of: id) else { continue }
-        let waiting = arrived.filter { !slots.contains($0) && $0 != id }
-        let next =
-          waiting.filter { !stored.contains($0) }.max { lastOut[$0] ?? -1 < lastOut[$1] ?? -1 }
-          ?? waiting.max { lastOut[$0] ?? -1 < lastOut[$1] ?? -1 }
-        slots[index] = next
+        // 自分でしまった物の置き場所は、空のままにする（D233）。
+        // 新しい物は、あとで その空きに入る。おもちゃばこの中では、しまった物がいちばん新しい。
+        guard arrived.contains(id), let index = slots.firstIndex(of: id) else { continue }
+        slots[index] = nil
+        lastOut[id] = step
       }
     }
     let boxed = items.map(\.id).filter { !slots.contains($0) }
@@ -157,6 +151,19 @@ public enum ToyBox {
     let after = arrange(items: items, moves: moves + [out], capacity: capacity)
     let displaced = before.shown.filter { !after.shown.contains($0) }
     return [out] + displaced.map { ToyBoxMove(date: date, objectID: $0, action: .putAway) }
+  }
+
+  /// 出している物を おもちゃばこにしまうときに足す行（D233）。
+  /// 出していない物・知らない物なら、何も足さない。置き場所は空のままになる。
+  public static func putAway(
+    _ id: UUID, items: [ToyBoxItem], moves: [ToyBoxMove], capacity: Int, date: Date
+  ) -> [ToyBoxMove] {
+    let before = arrange(items: items, moves: moves, capacity: capacity)
+    guard before.slot(of: id) != nil else { return [] }
+    // iPad の時計がずれていても、いちばん新しい行になるようにする。
+    let latest = (items.map(\.date) + moves.map(\.date)).max() ?? date
+    let date = max(date, latest.addingTimeInterval(0.001))
+    return [ToyBoxMove(date: date, objectID: id, action: .putAway)]
   }
 
   private struct Event {

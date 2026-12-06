@@ -95,11 +95,29 @@ public enum TreatBoxState: String, Sendable, Hashable {
 }
 
 public enum StickerBook {
+  /// 貼れる枚数の上限（D233）。まち 48枚・いえ 16枚・ずかんの表紙 16枚。
+  public static func limit(for surface: StickerEvent.Surface) -> Int {
+    switch surface {
+    case .town: townLimit
+    case .house: houseLimit
+    case .zukan: zukanLimit
+    }
+  }
+  public static let townLimit = 48
+  public static let houseLimit = 16
+  public static let zukanLimit = 16
+
   /// 行から、持っているステッカーと、貼ってある場所を計算する（手に入れた順）。
   /// - 同じ ID の行は 1つに数える。
   /// - 貼った・はがした は、いちばん新しい行が勝つ（時間が同じなら、行の ID の順）。
   /// - 手に入れた行のないステッカーの行は、数えない。
+  /// - 場所ごとの上限（`limit(for:)`）を超えたら、新しく貼った上限の枚数だけが貼ってあることにし、
+  ///   古い物は入れ物の中にもどる（2台の行が合わさって超えても、同じ結果。D233）。
   public static func owned(_ events: [StickerEvent]) -> [OwnedSticker] {
+    owned(events, limited: true)
+  }
+
+  private static func owned(_ events: [StickerEvent], limited: Bool) -> [OwnedSticker] {
     var seen = Set<UUID>()
     let events = events.filter { seen.insert($0.id).inserted }.sorted(by: isOlder)
     var order: [UUID] = []
@@ -108,17 +126,80 @@ public enum StickerBook {
       order.append(event.id)
       owned[event.id] = OwnedSticker(id: event.id, sticker: event.sticker, date: event.date)
     }
-    for event in events where owned[event.itemID] != nil {
+    /// 貼った行の新しさ（大きいほど新しい）。
+    var stuckAt: [UUID: Int] = [:]
+    for (step, event) in events.enumerated() where owned[event.itemID] != nil {
       switch event.action {
       case .earned: break
       case .placed:
         guard let surface = event.surface else { continue }
         owned[event.itemID]?.placement = StickerPlacement(surface: surface, x: event.x, y: event.y)
+        stuckAt[event.itemID] = step
       case .removed:
         owned[event.itemID]?.placement = nil
+        stuckAt[event.itemID] = nil
+      }
+    }
+    for surface in StickerEvent.Surface.allCases {
+      let placed = order.filter { owned[$0]?.placement?.surface == surface }
+      let extra = placed.count - limit(for: surface)
+      guard limited, extra > 0 else { continue }
+      for id in placed.sorted(by: { (stuckAt[$0] ?? 0) < (stuckAt[$1] ?? 0) }).prefix(extra) {
+        owned[id]?.placement = nil
       }
     }
     return order.compactMap { owned[$0] }
+  }
+
+  /// ステッカーを貼るときに足す行（D233）。貼る行と、上限を超えて入れ物にもどる1枚の「はがした」行。
+  /// 持っていないステッカーなら、何も足さない。時間は、いちばん新しい行より後にする。
+  public static func placeEvents(
+    _ id: UUID, on surface: StickerEvent.Surface, x: Double, y: Double,
+    events: [StickerEvent], date: Date
+  ) -> [StickerEvent] {
+    let before = owned(events)
+    guard before.contains(where: { $0.id == id }) else { return [] }
+    // iPad の時計がずれていても、いちばん新しい行になるようにする。
+    let latest = events.map(\.date).max() ?? date
+    let date = max(date, latest.addingTimeInterval(0.001))
+    let placed = StickerEvent(
+      date: date, action: .placed, itemID: id, surface: surface, x: x, y: y)
+    return [placed] + sideEffects(of: placed, events: events, before: before, except: id)
+  }
+
+  /// ステッカーを はがすときに足す行（D233）。はがす行と、上限で隠れていて、はがした場所の空きで
+  /// 戻ってきてしまう物の「はがした」行（隠れている物は、そのまま入れ物に残す）。
+  /// 貼っていないステッカーなら、何も足さない。
+  public static func removeEvents(_ id: UUID, events: [StickerEvent], date: Date)
+    -> [StickerEvent]
+  {
+    let before = owned(events)
+    guard before.contains(where: { $0.id == id && $0.placement != nil }) else { return [] }
+    let latest = events.map(\.date).max() ?? date
+    let date = max(date, latest.addingTimeInterval(0.001))
+    let removed = StickerEvent(date: date, action: .removed, itemID: id)
+    return [removed] + sideEffects(of: removed, events: events, before: before, except: id)
+  }
+
+  /// 1つの行を足したとき、上限のせいで 見え方が変わる物の「はがした」行。
+  /// - 押し出される物（貼っていたのに入れ物へ）。
+  /// - 上限で隠れている物（そのまま入れ物に残す。空きができても戻ってこないように、はがした行にする）。
+  private static func sideEffects(
+    of event: StickerEvent, events: [StickerEvent], before: [OwnedSticker], except id: UUID
+  ) -> [StickerEvent] {
+    let after = owned(events + [event])
+    let unlimited = owned(events, limited: false)
+    let ids = before.filter { old in
+      guard old.id != id else { return false }
+      let hidden =
+        old.placement == nil
+        && unlimited.first(where: { $0.id == old.id })?.placement != nil
+      let pushed =
+        old.placement != nil
+        && after.first(where: { $0.id == old.id })?.placement == nil
+      return hidden || pushed
+    }
+    return ids.map { StickerEvent(date: event.date, action: .removed, itemID: $0.id) }
   }
 
   /// 字を何字書くと、おたのしみ ボックスが 1つ あけられるか（D214）。

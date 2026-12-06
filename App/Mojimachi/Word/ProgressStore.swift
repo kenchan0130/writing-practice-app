@@ -769,6 +769,19 @@ final class ProgressStore {
     if gate == .write { lastSaved = records.lastSaved }
   }
 
+  /// 出ている物を おもちゃばこにしまう（D233）。置き場所は空のままになり、箱の物は自動では出ない。行を足すだけ。
+  func putAway(_ id: UUID, date: Date = Date()) {
+    let rows = board.putAway(id, moves: moves, date: date)
+    guard !rows.isEmpty else { return }
+    let gate = writeGate(for: currentProfileID)
+    guard gate != .drop else { return }
+    for row in rows {
+      moves.append(row)
+      if gate == .write { records.append(row, profile: currentProfileID) }
+    }
+    if gate == .write { lastSaved = records.lastSaved }
+  }
+
   // MARK: - おたのしみ ボックスとステッカー（§3.3・§3.5・D54・D190）
 
   /// おたのしみ ボックスの、いまの状態。字を 5字書くごとに 1つ、1日に 3つまで（D214）。
@@ -792,20 +805,20 @@ final class ProgressStore {
   }
 
   /// ステッカーを貼る（場所を変えるときも同じ）。行を足すだけ。
+  /// 場所の上限（`StickerBook.limit(for:)`）を超えるときは、いちばん前に貼った1枚が入れ物にもどる（D233）。
   func placeSticker(
     _ id: UUID, on surface: StickerEvent.Surface, x: Double, y: Double, date: Date = Date()
   ) {
-    guard stickers.contains(where: { $0.id == id }) else { return }
-    append(
-      StickerEvent(
-        date: laterThanStickerRows(date), action: .placed, itemID: id, surface: surface, x: x, y: y)
-    )
+    for event in StickerBook.placeEvents(
+      id, on: surface, x: x, y: y, events: stickerEvents, date: date)
+    {
+      append(event)
+    }
   }
 
   /// ステッカーを はがす（入れ物に もどる）。行を足すだけ。
   func removeSticker(_ id: UUID, date: Date = Date()) {
-    guard stickers.contains(where: { $0.id == id && $0.placement != nil }) else { return }
-    append(StickerEvent(date: laterThanStickerRows(date), action: .removed, itemID: id))
+    for event in StickerBook.removeEvents(id, events: stickerEvents, date: date) { append(event) }
   }
 
   /// iPad の時計がずれていても、いちばん新しい行になるようにする。
@@ -831,12 +844,19 @@ final class ProgressStore {
       let start = Date().addingTimeInterval(-86_400 * 2)
       let town: [(Double, Double)] = [(0.25, 0.86), (0.62, 0.70), (1.05, 0.88), (0.42, 0.50)]
       let cover: [(Double, Double)] = [(0.11, 0.27), (0.87, 0.24), (0.12, 0.74)]
-      for (index, name) in TreatBox.stickers.prefix(count).enumerated() {
+      // 24枚をこえる数は、同じ絵をくり返す（上限の確かめ用。`-seedStickers 300`）。
+      let names = TreatBox.stickers
+      for index in 0..<max(count, 0) {
+        let name = names[index % names.count]
         let earned = StickerEvent(
           date: start.addingTimeInterval(Double(index)), action: .earned, sticker: name)
         append(earned)
         guard placed else { continue }
-        if index < town.count {
+        if index >= town.count + cover.count {
+          // 300枚なら、まちは上限（48枚）まで貼り、あとは入れ物に残る。
+          placeSticker(
+            earned.id, on: .town, x: Double(index % 12) * 0.12, y: 0.3 + Double(index % 5) * 0.12)
+        } else if index < town.count {
           placeSticker(earned.id, on: .town, x: town[index].0, y: town[index].1)
         } else if index < town.count + cover.count {
           let spot = cover[index - town.count]
