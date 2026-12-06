@@ -65,4 +65,17 @@ final class FlowLetterUITests: MojimachiUITestCase {
     expectation(for: moved, evaluatedWith: button("い"))
     waitForExpectations(timeout: 10)
   }
+
+  /// 何も書かずに「できた！」を押しても、キャラクターが やさしく言う（D231）。
+  @MainActor func testDoneWithNothingWrittenSpeaksKindly() {
+    app.terminate()
+    app.launchArguments += ["-screen", "letter", "-mapChar", "あ", "-simulateUntil", "jibunde"]
+    app.launch()
+    let done = button("できた！")
+    XCTAssertTrue(done.waitForExistence(timeout: 15), "できた！ が出ない")
+    done.tap()
+    let notice = app.staticTexts["まず ここに かいてみよう"]
+    XCTAssertTrue(notice.waitForExistence(timeout: 5), "何も書いていないのに、何も言わない")
+    XCTAssertTrue(done.exists, "できた！ が消えた")
+  }
 }

@@ -46,6 +46,8 @@ public enum PracticeEffect: Sendable, Equatable {
   case stepChanged(PracticeStep)
   /// ④ の判定の結果を出す（違った画のアニメーションなど）。
   case showResult(JudgeResult)
+  /// 「できた！」を押したが、まだ何も書いていない（D231）。やさしく「まず かいてみよう」と伝える。
+  case nothingWritten
   /// この字の練習が終わった。`rescued` は行き止まりを作らないための救済（D46）。
   case finished(rating: Rating, rescued: Bool)
 }
@@ -171,7 +173,7 @@ public struct PracticeFlow: Sendable {
 
   /// ④: 書き終わってから判定する（D47）。
   private mutating func judgeWhole() -> [PracticeEffect] {
-    guard !strokes.isEmpty else { return [] }
+    guard !strokes.isEmpty else { return [.nothingWritten] }
     let result = judge.judge(written: strokes, preset: preset)
     if result.passed, let rating = result.rating {
       finished = true

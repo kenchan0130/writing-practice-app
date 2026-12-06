@@ -173,6 +173,19 @@ struct PracticeFlowTests {
     }
   }
 
+  @Test("何も書かずに「できた！」を押したら、やさしく知らせて、状態は変えない（D231）")
+  func doneWithNothingWritten() throws {
+    var flow = PracticeFlow(character: try Self.character("き"), preset: .hajimete, mastered: true)
+    #expect(flow.step == .usuku)
+    let data = try Self.character("き")
+    for line in Self.model(data) { _ = flow.handle(.strokeEnded(line)) }
+    #expect(flow.step == .jibunde)
+    #expect(flow.handle(.doneWriting) == [.nothingWritten])
+    #expect(flow.handle(.doneWriting) == [.nothingWritten])
+    #expect(flow.step == .jibunde)
+    #expect(!flow.finished)
+  }
+
   @Test("しっかり では じぶんで を3回まで試せる（D76）")
   func retryLimitByPreset() throws {
     let flow = PracticeFlow(character: try Self.character("く"), preset: .shikkari)
