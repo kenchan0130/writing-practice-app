@@ -182,7 +182,8 @@ struct ContentView: View {
     ScreenKey(
       waiting: store.isWaitingForFirstImport, onboarding: String(describing: onboarding),
       // まち と いえ は、1つの画面（たからもの）の中で横にすべるので、同じ印にする（D219）。
-      screen: screen == .house ? String(describing: Screen.town) : String(describing: screen))
+      // 両方とも Optional のまま文字にする（片方だけ Optional を外すと、印が食い違い、最初の切り替えで たからもの全体が作り直される。D230）。
+      screen: String(describing: screen == .house ? Screen.town : screen))
   }
 
   /// 「←」を出す画面（子どもの画面すべて。ホームと、はじめての流れ以外）。
