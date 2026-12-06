@@ -188,11 +188,14 @@ struct PlacesView: View {
   var onSelect: (Place) -> Void
   /// 「しりとり」（D35・D166）。
   var onShiritori: () -> Void = {}
+  /// しりとりが ねむっているか（何も買っていないあいだ。鍵の印を出し、押すと鍵のカード。D223）。
+  var shiritoriLocked = false
   /// 「ずかん」（D181）。
   var onZukan: () -> Void = {}
 
   var body: some View {
-    let places = WordArt.index.places
+    let places = WordArt.index.places(
+      availability: WordAccess.availability(entitlements: PurchaseStore.shared.entitlements))
     // 見出しの段（「←」と同じ高さ）は、スクロールの外に固定する。カードが「←」の下を通らない。
     VStack(spacing: 0) {
       Heading(text: String(localized: "どこに いく？"), besideBack: true)
@@ -215,7 +218,9 @@ struct PlacesView: View {
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       HStack(spacing: 24) {
-        EntranceCard(title: String(localized: "しりとり"), action: onShiritori) {
+        EntranceCard(
+          title: String(localized: "しりとり"), locked: shiritoriLocked, action: onShiritori
+        ) {
           MainCharacterArt(
             character: ProgressStore.shared.mainCharacter, size: 84, pose: .wave)
         }
@@ -236,16 +241,19 @@ struct PlacesView: View {
 /// ことばに出会う遊び（しりとり・ずかん）の入口。白いカードに絵と茶色の字（色の塗りは使わない。D216・D220）。
 private struct EntranceCard<Art: View>: View {
   var title: String
+  /// ねむっている（鍵の印を出す。D223）。
+  var locked = false
   var action: () -> Void
   @ViewBuilder var art: () -> Art
 
   var body: some View {
     Button(action: action) {
       HStack(spacing: 16) {
-        art().accessibilityHidden(true)
+        art().accessibilityHidden(true).opacity(locked ? 0.55 : 1)
         Text(title)
           .font(.ui(38, bold: true))
           .foregroundStyle(Theme.ink)
+        if locked { LockMark(size: 34).accessibilityHidden(true) }
       }
       .frame(maxWidth: 420, minHeight: 112)
       .frame(maxWidth: .infinity)
@@ -267,7 +275,9 @@ struct ThemesView: View {
   var onSelect: (WordTheme) -> Void
 
   var body: some View {
-    let themes = WordArt.index.themes(in: place)
+    let themes = WordArt.index.themes(
+      in: place,
+      availability: WordAccess.availability(entitlements: PurchaseStore.shared.entitlements))
     VStack(spacing: 0) {
       Heading(text: place.name, besideBack: true)
         .padding(.top, 12)
@@ -313,12 +323,18 @@ struct ThemesView: View {
     }
   }
 
+  private var availability: (String) -> WordAvailability {
+    WordAccess.availability(entitlements: PurchaseStore.shared.entitlements)
+  }
+
   private func grid(_ themes: [WordTheme], layout: (columns: Int, size: CGFloat))
     -> some View
   {
     CardGrid(items: themes, columns: layout.columns, size: layout.size) { theme in
       PictureCard(
-        asset: WordArt.index.representative(of: theme).map { WordArt.assetName(for: $0) } ?? "",
+        asset: WordArt.index.words(in: theme, availability: availability).first.map {
+          WordArt.assetName(for: $0)
+        } ?? "",
         title: theme.name, color: PlaceStyle.color(place.id), size: layout.size,
         font: .ui(25, bold: true)
       ) { onSelect(theme) }
@@ -337,7 +353,7 @@ struct WordCardsView: View {
   @Binding var english: Bool
   var onSelect: (String) -> Void
   /// 鍵のかかったことばを押した（鍵の画面へ）。
-  var onLocked: (EntitlementKit.Script) -> Void = { _ in }
+  var onLocked: (LockTarget) -> Void = { _ in }
   private let purchases = PurchaseStore.shared
 
   private struct Word: Identifiable {
@@ -349,9 +365,14 @@ struct WordCardsView: View {
     let index = WordArt.index
     let hasEnglish = !index.englishWords(in: theme).isEmpty
     let showsEnglish = english && hasEnglish
-    let texts = showsEnglish ? index.englishWords(in: theme) : index.words(in: theme)
-    let words = texts.map(Word.init)
     let entitlements = purchases.entitlements
+    // 開いている → おためし → ねむっている（2枚まで。ひらがな・カタカナ合わせて。D223）。
+    let availability = WordAccess.availability(entitlements: entitlements)
+    let texts =
+      showsEnglish
+      ? index.englishWords(in: theme, availability: availability)
+      : index.words(in: theme, availability: availability)
+    let words = texts.map(Word.init)
     VStack(spacing: 0) {
       ZStack {
         Heading(text: theme.name, besideBack: true)
@@ -373,7 +394,7 @@ struct WordCardsView: View {
           ScrollView {
             VStack(spacing: 24) {
               CardGrid(items: words, columns: layout.columns, size: layout.size) { word in
-                let lock = WordAccess.lockedScript(of: word.text, entitlements: entitlements)
+                let lock = WordAccess.lockTarget(of: word.text, entitlements: entitlements)
                 PictureCard(
                   asset: WordArt.assetName(for: word.text), title: word.text,
                   color: PlaceStyle.color(theme.placeID), size: layout.size, font: .learning(40),

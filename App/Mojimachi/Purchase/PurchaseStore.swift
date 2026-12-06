@@ -42,6 +42,9 @@ final class PurchaseStore {
     // テストの土台のアプリ（`XCTestConfigurationFilePath` がある）は、本物の App Store に触れない。
     // StoreKit の試し用の設定がないと、「Apple Account にサインイン」の画面が出て止まるため。
     guard observesStore, !Self.isTestHost else { return }
+    // 最初の読み込みが終わるまでは、前に確かめた権利を使う（買った人の鍵が、起動の直後だけかからないように）。
+    // UI テストでは使わない（前の起動の記録が混ざらないように）。
+    if !UITesting.isOn, let cached = PurchaseCache().load() { entitlements = cached }
     updates = Task { [weak self] in
       for await result in Transaction.updates { await self?.handleUpdate(result) }
     }
@@ -80,6 +83,8 @@ final class PurchaseStore {
           revoked: transaction.revocationDate != nil))
     }
     entitlements = Entitlements(purchases: purchases)
+    // 読めた結果がいつも勝つ（返金なら、また鍵がかかる）。次の起動まで、この端末にだけ残す。
+    if !isFake, !Self.isTestHost, !UITesting.isOn { PurchaseCache().save(entitlements) }
   }
 
   func buy(_ id: ProductID) async {
@@ -95,16 +100,17 @@ final class PurchaseStore {
           product: id, originalPurchaseDate: transaction.originalPurchaseDate, revoked: false)
         message = String(localized: "購入しました")
       case .success(.unverified):
-        message = String(localized: "購入を確かめられませんでした")
+        message = String(localized: "購入を確かめられませんでした。時間をおいて「購入を復元」を試してください。")
       case .pending:
-        message = String(localized: "承認を待っています")
+        message = String(localized: "承認を待っています。ファミリー共有の保護者が承認すると、自動で開きます。")
       case .userCancelled:
         message = nil
       @unknown default:
         message = nil
       }
     } catch {
-      message = String(localized: "購入できませんでした。時間をおいて試してください。")
+      // 失敗の理由ごとに、保護者に わかる言葉で伝える（D225）。
+      message = PurchaseErrorText.message(for: error)
     }
     await refresh()
     // 買った直後は、購入の一覧（`Transaction.all`）にまだ入っていないことがある。
@@ -122,11 +128,8 @@ final class PurchaseStore {
     let before = Set(entitlements.purchases.map(\.product))
     do {
       try await AppStore.sync()
-    } catch StoreKitError.userCancelled {
-      message = nil
-      return
     } catch {
-      message = String(localized: "つなげませんでした。通信を確かめて、もう一度試してください。")
+      message = PurchaseErrorText.message(for: error, restoring: true)
       return
     }
     await refresh()

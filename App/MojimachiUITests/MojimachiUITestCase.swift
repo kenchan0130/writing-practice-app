@@ -5,6 +5,9 @@ class MojimachiUITestCase: XCTestCase {
   var app: XCUIApplication!
   /// 起動の引数に足すもの（テストごとに変える）。
   var extraLaunchArguments: [String] { [] }
+  /// 持っていることにする購入（`-fakePurchases`）。ひらがなのことばは、どれか1つ買うと全部開く（D223）ので、
+  /// ことばの流れを確かめるテストは `katakana` にする。鍵を確かめるテストだけ `none`。
+  var fakePurchases: String { "none" }
 
   @MainActor override func setUp() async throws {
     continueAfterFailure = false
@@ -12,7 +15,7 @@ class MojimachiUITestCase: XCTestCase {
     app.launchArguments =
       [
         "-inMemoryStore", "YES", "-localOnlyStore", "YES", "-penColor", "blue", "-fakePurchases",
-        "none", "-skipOnboarding", "YES", "-uiTesting", "YES",
+        fakePurchases, "-skipOnboarding", "YES", "-uiTesting", "YES",
       ] + extraLaunchArguments
     app.launch()
   }

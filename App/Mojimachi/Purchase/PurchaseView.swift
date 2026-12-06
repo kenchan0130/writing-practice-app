@@ -1,3 +1,4 @@
+import ContentModel
 import EntitlementKit
 import SwiftUI
 
@@ -11,6 +12,7 @@ struct PurchaseView: View {
 
   var body: some View {
     Form {
+      headlineSection
       allSection
       Section {
         row(.hiragana)
@@ -19,7 +21,7 @@ struct PurchaseView: View {
       } header: {
         Text("文字")
       } footer: {
-        Text("ひらがなはずっと無料です。ファミリー共有で家族も使えます。")
+        Text("ひらがな46文字の練習はずっと無料です。ことばは30語まで無料です。ファミリー共有で家族も使えます。")
       }
       if let message = purchases.message {
         Section { Text(message).foregroundStyle(.secondary) }
@@ -34,6 +36,29 @@ struct PurchaseView: View {
     .animation(.default, value: entitlements.purchases.count)
     .sensoryFeedback(.success, trigger: entitlements.unlockedScriptCount)
     .task { await purchases.refresh() }
+  }
+
+  // MARK: - どれを買っても（D223）
+
+  /// 買うと ひらく ひらがなの ことばの数（無料の30語のほか。絵のあるものだけ）。10語きざみで、切り捨てる。
+  static var lockedHiraganaWordCount: Int {
+    roundedDown(
+      WordArt.words.filter {
+        $0.entry.script == .hiragana && !FreeWords.contains($0.entry.text)
+          && WordArt.hasArt($0.entry.text)
+      }.count)
+  }
+
+  /// 10語きざみで、切り捨てる（「約」と言って、ふやしすぎない）。
+  static func roundedDown(_ count: Int) -> Int { count / 10 * 10 }
+
+  /// 商品の上の ひとこと。どれを買っても、ひらがなの ことばと しりとりが ひらく（D223）。
+  private var headlineSection: some View {
+    Section {
+      Text("どれを買っても、ひらがなの ことば 約\(Self.lockedHiraganaWordCount)語と しりとりが ひらきます")
+        .font(.headline)
+        .accessibilityIdentifier("purchaseHeadline")
+    }
   }
 
   // MARK: - すべての文字

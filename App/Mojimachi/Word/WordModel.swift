@@ -83,8 +83,13 @@ final class WordModel {
         wordIndex = index
       }
     #endif
-    if let start, let index = items.firstIndex(where: { $0.entry.text == start }) {
-      wordIndex = index
+    if let start {
+      if let index = items.firstIndex(where: { $0.entry.text == start }) {
+        wordIndex = index
+      } else {
+        // 呼ぶ側は、鍵のかかったことばを渡さない（鍵のカードへ回す）。別のことばを黙って出さないための印。
+        assertionFailure("書けないことばから始めようとした: \(start)")
+      }
     }
     loadWord()
   }

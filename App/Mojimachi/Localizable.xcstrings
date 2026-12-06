@@ -1,6 +1,127 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "インターネットに つながっていないようです。通信を確かめて、もう一度試してください。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You seem to be offline. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "お使いの国や地域の App Store では、この商品を買えません。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item is not available in your country or region's App Store."
+          }
+        }
+      }
+    },
+    "購入の記録を確かめられませんでした。「購入を復元」を試してください。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not check your purchase records. Please try Restore Purchases."
+          }
+        }
+      }
+    },
+    "App Store で問題が起きました。時間をおいて、もう一度試してください。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something went wrong with the App Store. Please try again later."
+          }
+        }
+      }
+    },
+    "この iPad では購入できません。iPadOS を新しくしてから試してください。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchases are not supported on this iPad. Please update iPadOS and try again."
+          }
+        }
+      }
+    },
+    "この iPad では購入が制限されています。「設定」→「スクリーンタイム」→「コンテンツとプライバシーの制限」で、App Store での購入を確かめてください。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchases are restricted on this iPad. Check App Store purchases in Settings > Screen Time > Content & Privacy Restrictions."
+          }
+        }
+      }
+    },
+    "この商品は、いまは買えません。時間をおいて、もう一度試してください。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This item cannot be bought right now. Please try again later."
+          }
+        }
+      }
+    },
+    "購入できませんでした。時間をおいて試してください。（番号: %@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The purchase did not go through. Please try again later. (Code: %@)"
+          }
+        }
+      }
+    },
+    "復元できませんでした。時間をおいて試してください。（番号: %@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Purchases could not be restored. Please try again later. (Code: %@)"
+          }
+        }
+      }
+    },
+    "購入を確かめられませんでした。時間をおいて「購入を復元」を試してください。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not verify the purchase. Please try Restore Purchases later."
+          }
+        }
+      }
+    },
+    "承認を待っています。ファミリー共有の保護者が承認すると、自動で開きます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for approval. It will open automatically once the family organizer approves."
+          }
+        }
+      }
+    },
     "%@、%@": {
       "shouldTranslate": false
     },
@@ -1372,17 +1493,6 @@
         }
       }
     },
-    "つなげませんでした。通信を確かめて、もう一度試してください。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't connect. Check your connection and try again."
-          }
-        }
-      }
-    },
     "てんとうむし": {
       "extractionState": "manual",
       "localizations": {
@@ -1489,6 +1599,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Both need a 3-second press and hold. After a reset, settings and the town stay. Deleting also removes this child's records and town."
+          }
+        }
+      }
+    },
+    "どれを買っても、ひらがなの ことば 約%lld語と しりとりが ひらきます": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Any purchase opens about %lld Hiragana words and Shiritori."
           }
         }
       }
@@ -1650,6 +1771,17 @@
         }
       }
     },
+    "ひらがな46文字の練習はずっと無料です。ことばは30語まで無料です。ファミリー共有で家族も使えます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Practicing all 46 Hiragana letters is free forever, and so are 30 words. Family Sharing lets your family use purchases too."
+          }
+        }
+      }
+    },
     "ひらがなで（例: ゆうと）": {
       "extractionState": "manual",
       "localizations": {
@@ -1661,13 +1793,13 @@
         }
       }
     },
-    "ひらがなはずっと無料です。ファミリー共有で家族も使えます。": {
+    "ひらがなの ことば": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hiragana is free forever. Family Sharing lets your family use purchases too."
+            "value": "Hiragana words"
           }
         }
       }
@@ -2762,17 +2894,6 @@
         }
       }
     },
-    "承認を待っています": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for approval"
-          }
-        }
-      }
-    },
     "文字の地図": {
       "extractionState": "manual",
       "localizations": {
@@ -3170,17 +3291,6 @@
         }
       }
     },
-    "購入できませんでした。時間をおいて試してください。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The purchase did not go through. Please try again later."
-          }
-        }
-      }
-    },
     "購入を復元": {
       "extractionState": "manual",
       "localizations": {
@@ -3199,17 +3309,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Purchases restored"
-          }
-        }
-      }
-    },
-    "購入を確かめられませんでした": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The purchase could not be verified"
           }
         }
       }

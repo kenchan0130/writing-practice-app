@@ -2,6 +2,8 @@ import XCTest
 
 /// ずかんと もじから さがす（D181）を押して確かめる。`-seedZukan YES` で、書いたことばと書けた字を入れる。
 final class FlowZukanUITests: MojimachiUITestCase {
+  override var fakePurchases: String { "katakana" }
+
   @MainActor private func relaunchSeeded() {
     app.terminate()
     app.launchArguments += ["-seedZukan", "YES"]

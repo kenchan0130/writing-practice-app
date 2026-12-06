@@ -152,6 +152,17 @@ public enum WordMap {
   public static func theme(id: String) -> WordTheme? { themes.first { $0.id == id } }
 }
 
+/// ことばが、その子にいま書けるか（D223）。地図・ずかんの出し分けに使う。
+/// 持っているものは、アプリ側（`Entitlements`）が決めて、この形で渡す。
+public enum WordAvailability: Sendable, Hashable {
+  /// 書ける（無料の30語、または買ったあとのことば）。
+  case open
+  /// おためしのことば（バス・cat）。書けるが、買ったものではない。
+  case trial
+  /// 鍵がかかっている（ねむっている）。
+  case locked
+}
+
 /// 「いま絵のあることば」から決まる、地図の見え方（D166）。
 /// テーマは、絵のあることばが1つ以上あるときだけ出す。場所は、出すテーマが1つ以上あるときだけ出す。
 /// ことばが増えると、場所もテーマも自然に増える。
@@ -197,14 +208,68 @@ public struct WordMapIndex: Sendable {
     return (0...2).flatMap { level in words.filter { rank($0) == level } }
   }
 
+  /// 1画面に出す、ねむっている（鍵の）ことばの数の上限。ひらがなとカタカナを合わせて数える（D223）。
+  public static let maxLockedCards = 2
+
+  /// ことばを、開いていることば → おためしのことば → ねむっていることば の順に並べ、ねむっているものは
+  /// 上限（既定は2枚）までにする（D223）。同じ並びの中では、もとの順のまま。
+  public static func arranged(
+    _ words: [String], availability: (String) -> WordAvailability, maxLocked: Int = maxLockedCards
+  ) -> [String] {
+    let states = words.map { ($0, availability($0)) }
+    return states.filter { $0.1 == .open }.map(\.0)
+      + states.filter { $0.1 == .trial }.map(\.0)
+      + states.filter { $0.1 == .locked }.prefix(maxLocked).map(\.0)
+  }
+
+  /// 絵のあることばを、`arranged` の順で。ねむっているものは2枚まで（D223）。
+  public func words(
+    in theme: WordTheme, availability: (String) -> WordAvailability,
+    maxLocked: Int = maxLockedCards
+  ) -> [String] {
+    Self.arranged(
+      theme.words.filter(hasArt), availability: availability, maxLocked: maxLocked)
+  }
+
+  /// 英語のことばを、`arranged` の順で（D92・D223）。
+  public func englishWords(
+    in theme: WordTheme, availability: (String) -> WordAvailability,
+    maxLocked: Int = maxLockedCards
+  ) -> [String] {
+    let found = words(in: theme).flatMap { EnglishWords.words(for: $0).map(\.text) }
+    return Self.arranged(found, availability: availability, maxLocked: maxLocked)
+  }
+
   /// 場所の中の、出すテーマ。
   public func themes(in place: Place) -> [WordTheme] {
     WordMap.themes.filter { $0.placeID == place.id && !words(in: $0).isEmpty }
   }
 
+  /// 場所の中の、出すテーマ。書けることば（開いている・おためし）が1つもないテーマは、出さない（D223）。
+  public func themes(in place: Place, availability: (String) -> WordAvailability) -> [WordTheme] {
+    themes(in: place).filter { theme in
+      words(in: theme).contains { availability($0) != .locked }
+    }
+  }
+
   /// 出す場所。
   public var places: [Place] {
     WordMap.places.filter { !themes(in: $0).isEmpty }
+  }
+
+  /// 出す場所。場所は、書けることばがある テーマが1つでもあれば出す。
+  /// 場所は、ひらがなの30語がどの場所にもあるので、無料の子にも、どの場所も見える（D223）。
+  public func places(availability: (String) -> WordAvailability) -> [Place] {
+    WordMap.places.filter { !themes(in: $0, availability: availability).isEmpty }
+  }
+
+  public func entrance(of place: Place, availability: (String) -> WordAvailability) -> Entrance? {
+    let shown = themes(in: place, availability: availability)
+    switch shown.count {
+    case 0: return nil
+    case 1: return .words(shown[0])
+    default: return .themes(shown)
+    }
   }
 
   public func entrance(of place: Place) -> Entrance? {

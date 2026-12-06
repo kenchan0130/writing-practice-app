@@ -39,6 +39,22 @@ struct WishStoreTests {
     #expect(store.wishNotices(isOwned: { _ in false }).map(\.item) == ["katakana"])
   }
 
+  @Test("ひらがなのことばの おねがいは、同じ日に1回だけ見える（D223）")
+  func hiraganaWordsWishOncePerDay() {
+    let store = makeStore()
+    let item = LockTarget.hiraganaWords.wishItem
+    let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+    #expect(!store.hasWishedToday(item: item, now: noon))
+    store.makeWish(item: item, date: noon)
+    #expect(store.hasWishedToday(item: item, now: noon.addingTimeInterval(3600)))
+    // 別のものや、次の日は、まだ
+    #expect(!store.hasWishedToday(item: "katakana", now: noon))
+    #expect(!store.hasWishedToday(item: item, now: noon.addingTimeInterval(86_400)))
+    // 保護者の画面で買ったことになったら、お知らせは出ない
+    #expect(store.wishNotices(isOwned: { $0 == item }).isEmpty)
+    #expect(store.wishNotices(isOwned: { _ in false }).map(\.item) == [item])
+  }
+
   @Test("プロフィールを消すと、その子のおねがいも消える")
   func deletedWithProfile() {
     let store = makeStore()

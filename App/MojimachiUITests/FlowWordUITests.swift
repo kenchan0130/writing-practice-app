@@ -2,6 +2,8 @@ import XCTest
 
 /// ことば（まちの地図 → テーマ → カード → 書く）を押して確かめる。
 final class FlowWordUITests: MojimachiUITestCase {
+  override var fakePurchases: String { "katakana" }
+
   // MARK: - 2. ことば（まちの地図 → テーマ → ことばのカード → 書く。D166）
 
   @MainActor func testWordMapFlow() {

@@ -147,7 +147,7 @@ struct ContentView: View {
     ParentGateFeature()
   }
   /// 鍵の画面に出しているもの（nil なら出さない。D160）。元の画面の上に重ねる。
-  @State private var lockedScript: Script?
+  @State private var lock: LockRequest?
   /// 保護者用のシート（D217）。確認から保護者用の画面まで、1枚の標準のシートの中で入れ替える。
   @State private var showsParentSheet = false
   /// そのシートの中で、確認を通って保護者用の画面を出しているか。
@@ -220,7 +220,7 @@ struct ContentView: View {
     .overlay {
       if showsCaption {
         CaptionBubble(
-          onScreen: lockedScript == nil ? [] : LockScreenView.onScreenLines, top: captionTop)
+          onScreen: lock.map(LockScreenView.onScreenLines(for:)) ?? [], top: captionTop)
       }
     }
     .childBackground()
@@ -232,7 +232,7 @@ struct ContentView: View {
     // iCloud のアカウントの見張りは、アプリを開いたときから始める（D197）。
     .task { store.startAccountWatch() }
     // 鍵の画面を重ねているあいだは、後ろの画面を VoiceOver などから隠す（D160）。
-    .accessibilityHidden(lockedScript != nil)
+    .accessibilityHidden(lock != nil)
     .task {
       // 2台目の最初の起動では、iCloud からの取り込みを最大10秒待つ（D63）。
       while store.isWaitingForFirstImport {
@@ -257,13 +257,13 @@ struct ContentView: View {
       }
     }
     // 鍵のカードは、共通の重ねる表示（PopHost）のまん中のカードで出す（D220）。
-    .onChange(of: lockedScript) { _, script in
-      if let script {
+    .onChange(of: lock) { _, request in
+      if let request {
         PopPresenter.shared.show(
           id: "lock", dismissesOnBackdrop: true, closeIdentifier: "lockClose", sound: nil,
-          onDismiss: { lockedScript = nil }
+          onDismiss: { lock = nil }
         ) {
-          LockScreenView(script: script) { lockedScript = nil }
+          LockScreenView(request: request) { lock = nil }
         }
       } else {
         PopPresenter.shared.dismiss(id: "lock")
@@ -427,7 +427,7 @@ struct ContentView: View {
           cardChar = char
           self.screen = .card
         },
-        onLocked: { lockedScript = $0 },
+        onLocked: { lock = .letter($0) },
         onTrialWord: { text in
           wordStart = text
           wordFromCard = false
@@ -458,10 +458,11 @@ struct ContentView: View {
             self.screen = .word
           },
           onSearch: { self.screen = .letterWords },
-          onLocked: { lockedScript = $0 })
+          onLocked: { lock = .word($0) })
       }
     case .letter:
-      WritingCanvasView(activity: activity, start: cardChar, onLocked: { lockedScript = $0 })
+      WritingCanvasView(
+        activity: activity, start: cardChar, onLocked: { lock = .letter($0) })
     case .word:
       WordWritingView(
         activity: activity, start: wordStart,
@@ -469,7 +470,11 @@ struct ContentView: View {
           ? wordStart.map { [$0] }
           : wordFromCards
             ? selectedTheme.map {
-              themeEnglish ? WordArt.index.englishWords(in: $0) : WordArt.index.words(in: $0)
+              let availability = WordAccess.availability(
+                entitlements: PurchaseStore.shared.entitlements)
+              return themeEnglish
+                ? WordArt.index.englishWords(in: $0, availability: availability)
+                : WordArt.index.words(in: $0, availability: availability)
             } : nil
       ) { kind in
         wordFromMap = false
@@ -493,7 +498,7 @@ struct ContentView: View {
           wordStart = word
           self.screen = .shiritoriWord
         },
-        onLocked: { lockedScript = $0 })
+        onLocked: { lock = .word($0) })
     case .shiritoriWord:
       // しりとりで選んだことばだけを書く。書き終えたら「つぎへ」で しりとりの画面へ戻る（D182）。
       WordWritingView(
@@ -502,7 +507,12 @@ struct ContentView: View {
       ) { _ in
         wordStart = nil
         shiritoriStore.send(.wordWritten)
-        self.screen = .shiritori
+        // 書いているあいだに鍵がかかったとき（返金など）は、しりとりを出る。
+        if PurchaseStore.shared.entitlements.hiraganaWordsOpen {
+          self.screen = .shiritori
+        } else {
+          openTown()
+        }
       }
     case .zukan:
       ZukanView(
@@ -515,7 +525,7 @@ struct ContentView: View {
           wordFromMap = false
           self.screen = .word
         },
-        onLocked: { lockedScript = $0 })
+        onLocked: { lock = .word($0) })
     case .letterWords:
       if let cardChar {
         LetterWordsView(
@@ -529,13 +539,16 @@ struct ContentView: View {
             wordFromMap = false
             self.screen = .word
           },
-          onLocked: { lockedScript = $0 })
+          onLocked: { lock = .word($0) })
       }
     case .places:
       PlacesView(
         onSelect: { place in
           selectedPlace = place
-          switch WordArt.index.entrance(of: place) {
+          switch WordArt.index.entrance(
+            of: place,
+            availability: WordAccess.availability(entitlements: PurchaseStore.shared.entitlements)
+          ) {
           case .words(let theme):
             selectedTheme = theme
             themeEnglish = false
@@ -546,7 +559,15 @@ struct ContentView: View {
             break
           }
         },
-        onShiritori: { self.screen = .shiritori },
+        onShiritori: {
+          // ことばが ねむっているあいだ（何も買っていない）は、しりとりも ねむっている（D223）。
+          if PurchaseStore.shared.entitlements.hiraganaWordsOpen {
+            self.screen = .shiritori
+          } else {
+            lock = .word(.hiraganaWords)
+          }
+        },
+        shiritoriLocked: !PurchaseStore.shared.entitlements.hiraganaWordsOpen,
         onZukan: { self.screen = .zukan })
     case .themes:
       if let selectedPlace {
@@ -569,7 +590,7 @@ struct ContentView: View {
             wordFromMap = false
             self.screen = .word
           },
-          onLocked: { lockedScript = $0 })
+          onLocked: { lock = .word($0) })
       }
     case .town, .house: EmptyView()  // たからもの（`TreasureView`）が出す
     case .closet: ClosetView()
@@ -636,7 +657,11 @@ struct ContentView: View {
       shiritoriStore.send(.left)
       screen = .places
     case .wordCards:
-      if let selectedPlace, case .themes = WordArt.index.entrance(of: selectedPlace) {
+      if let selectedPlace,
+        case .themes = WordArt.index.entrance(
+          of: selectedPlace,
+          availability: WordAccess.availability(entitlements: PurchaseStore.shared.entitlements))
+      {
         screen = .themes
       } else {
         screen = .places

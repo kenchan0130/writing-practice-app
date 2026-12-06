@@ -9,18 +9,30 @@ enum WordAccess {
     WordText.script(of: word)?.entitlementScript
   }
 
-  /// そのことばが書けるか。ひらがなは いつも書ける。パックを持っているか、おためしのことば（バス・cat）なら書ける。
+  /// そのことばが書けるか。ひらがなは、無料の30語か、どれか1つ購入しているとき（D223）。
+  /// カタカナ・英語は、パックを持っているか、おためしのことば（バス・cat）のとき。
   static func canWrite(_ word: String, entitlements: Entitlements) -> Bool {
     guard let script = script(of: word) else { return true }
     return entitlements.canWrite(word: word, in: script)
   }
 
-  /// 鍵がかかっているときの、鍵の画面に出す文字の種類。書けるなら nil。
-  static func lockedScript(of word: String, entitlements: Entitlements) -> Script? {
-    guard let script = script(of: word), !entitlements.canWrite(word: word, in: script) else {
-      return nil
-    }
-    return script
+  /// 鍵がかかっているときの、鍵のカードが指すもの。書けるなら nil（D223）。
+  static func lockTarget(of word: String, entitlements: Entitlements) -> LockTarget? {
+    guard let script = script(of: word) else { return nil }
+    return entitlements.lockTarget(word: word, in: script)
+  }
+
+  /// 地図・ずかんの出し分けに渡す、ことばの状態（D223）。
+  static func availability(of word: String, entitlements: Entitlements) -> WordAvailability {
+    guard let script = script(of: word) else { return .open }
+    guard entitlements.canWrite(word: word, in: script) else { return .locked }
+    let onlyTrial = script != .hiragana && !entitlements.isUnlocked(script)
+    return onlyTrial && Trial.isTrialWord(word, in: script) ? .trial : .open
+  }
+
+  /// `WordAvailability` を返す関数にして渡す（`WordMapIndex`・`Zukan` の出し分け用）。
+  static func availability(entitlements: Entitlements) -> (String) -> WordAvailability {
+    { availability(of: $0, entitlements: entitlements) }
   }
 
   /// この字を書いたとき、文字の地図のスタンプ（記録）を付けてよいか（D93）。

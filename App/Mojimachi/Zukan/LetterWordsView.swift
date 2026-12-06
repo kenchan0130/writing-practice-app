@@ -10,11 +10,11 @@ struct LetterWordsView: View {
   /// ことばを書く画面へ。
   var onWord: (String) -> Void
   /// 鍵のかかったことばを押した（鍵の画面へ。D93・D160）。
-  var onLocked: (EntitlementKit.Script) -> Void = { _ in }
+  var onLocked: (LockTarget) -> Void = { _ in }
 
   private struct Word: Identifiable {
     var text: String
-    var locked: EntitlementKit.Script?
+    var locked: LockTarget?
     var id: String { text }
   }
 
@@ -36,8 +36,12 @@ struct LetterWordsView: View {
     let entitlements = PurchaseStore.shared.entitlements
     return WordSearch.results(
       startingWith: char, among: candidates,
-      isLocked: { WordAccess.lockedScript(of: $0, entitlements: entitlements) != nil }
-    ).map { Word(text: $0.word, locked: $0.isLocked ? WordAccess.script(of: $0.word) : nil) }
+      isLocked: { WordAccess.lockTarget(of: $0, entitlements: entitlements) != nil }
+    ).map {
+      Word(
+        text: $0.word,
+        locked: $0.isLocked ? WordAccess.lockTarget(of: $0.word, entitlements: entitlements) : nil)
+    }
   }
 
   private var rule: WordSearch.Rule? { WordSearch.rule(for: char) }
@@ -61,7 +65,7 @@ struct LetterWordsView: View {
                   color: PlaceStyle.color(forWord: word.text), size: layout.size,
                   font: .learning(40), locked: word.locked != nil
                 ) {
-                  if let script = word.locked { onLocked(script) } else { onWord(word.text) }
+                  if let target = word.locked { onLocked(target) } else { onWord(word.text) }
                 }
                 .accessibilityIdentifier("letterWord-\(word.text)")
               }

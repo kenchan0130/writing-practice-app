@@ -62,6 +62,43 @@ public enum Zukan {
     }
   }
 
+  /// ずかん（D223）。書けることば（開いている・おためし）と、書いたことばだけのテーマを出す。
+  /// ねむっていることばは、ずかん全体で2枚まで（ひらがな・カタカナ合わせて）。ならびは、開いている → おためし → ねむっている。
+  /// 一度書いたことばは、あとから鍵がかかっても（返金など）、集めたものとして開いているのと同じに見せる（D69）。
+  public static func sections(
+    index: WordMapIndex, writtenCounts: [String: Int], availability: (String) -> WordAvailability
+  ) -> [ZukanSection] {
+    var lockedLeft = WordMapIndex.maxLockedCards
+    var result: [ZukanSection] = []
+    func effective(_ word: String) -> WordAvailability {
+      (writtenCounts[word] ?? 0) > 0 ? .open : availability(word)
+    }
+    for place in index.places {
+      for theme in index.themes(in: place) {
+        let all = index.words(in: theme)
+        guard all.contains(where: { effective($0) != .locked }) else { continue }
+        let shown = WordMapIndex.arranged(all, availability: effective, maxLocked: lockedLeft)
+        lockedLeft -= shown.filter { effective($0) == .locked }.count
+        result.append(
+          ZukanSection(
+            theme: theme,
+            entries: shown.map {
+              ZukanEntry(
+                word: $0,
+                state: state(
+                  of: $0, writtenCounts: writtenCounts,
+                  isLocked: { availability($0) == .locked }))
+            }))
+      }
+    }
+    return result
+  }
+
+  /// ずかんに出る、ことばの数（重ならない）。ねむっているものは数えない（「3/490」のようには出さない。D223）。
+  public static func openWords(in sections: [ZukanSection]) -> Set<String> {
+    Set(sections.flatMap { $0.entries.filter { $0.state != .locked }.map(\.word) })
+  }
+
   /// ずかんに出る、ことばの数（重ならない）。
   public static func distinctWords(in sections: [ZukanSection]) -> Set<String> {
     Set(sections.flatMap { $0.entries.map(\.word) })

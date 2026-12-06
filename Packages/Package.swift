@@ -44,7 +44,7 @@ let package = Package(
     .testTarget(name: "SupportKitTests", dependencies: ["SupportKit"]),
     // 課金の権利の決まり（D89・D95・D96）。
     .target(name: "EntitlementKit"),
-    .testTarget(name: "EntitlementKitTests", dependencies: ["EntitlementKit"]),
+    .testTarget(name: "EntitlementKitTests", dependencies: ["EntitlementKit", "ContentModel"]),
     // プログラムで作る効果音（§3.9）。
     .target(name: "SoundKit"),
     .testTarget(name: "SoundKitTests", dependencies: ["SoundKit", "ContentModel"]),

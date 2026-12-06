@@ -8,12 +8,12 @@
       "internalID": "b2ee45006a",
       "localizations": [
         {
-          "description": "いまある文字と、これから追加する文字が、すべて使えます。",
+          "description": "今ある文字も、これから増える文字も。ひらがなのことば約380語としりとりも開きます。",
           "displayName": "すべての文字",
           "locale": "ja"
         },
         {
-          "description": "Every letter now, plus letters added later.",
+          "description": "All letters, now and later. Opens 380 Hiragana words.",
           "displayName": "All Letters",
           "locale": "en_US"
         }
@@ -28,12 +28,12 @@
       "internalID": "8cb79606b8",
       "localizations": [
         {
-          "description": "いまある文字と、これから追加する文字が、すべて使えます。",
+          "description": "今ある文字も、これから増える文字も。ひらがなのことば約380語としりとりも開きます。",
           "displayName": "すべての文字（1つ購入済みの方）",
           "locale": "ja"
         },
         {
-          "description": "Every letter now, plus letters added later.",
+          "description": "All letters, now and later. Opens 380 Hiragana words.",
           "displayName": "All Letters (pack owners)",
           "locale": "en_US"
         }
@@ -48,12 +48,12 @@
       "internalID": "f19f4937bb",
       "localizations": [
         {
-          "description": "カタカナの字が書けます。",
+          "description": "カタカナの字が書けます。ひらがなのことば約380語としりとりも開きます。",
           "displayName": "カタカナ",
           "locale": "ja"
         },
         {
-          "description": "Write all the Katakana letters.",
+          "description": "Write Katakana. Opens 380 Hiragana words, Shiritori.",
           "displayName": "Katakana",
           "locale": "en_US"
         }
@@ -68,12 +68,12 @@
       "internalID": "4dc00aa698",
       "localizations": [
         {
-          "description": "アルファベットと数字の字が書けます。",
+          "description": "アルファベットと数字が書けます。ひらがなのことば約380語としりとりも開きます。",
           "displayName": "アルファベットと数字",
           "locale": "ja"
         },
         {
-          "description": "Write the alphabet letters and numbers.",
+          "description": "Write ABC and numbers. Opens 380 Hiragana words.",
           "displayName": "Alphabet and Numbers",
           "locale": "en_US"
         }
