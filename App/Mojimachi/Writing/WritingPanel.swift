@@ -257,17 +257,22 @@ struct WritingHelper: View {
   var body: some View {
     Group {
       if vertical {
-        VStack(spacing: 12) {
-          bubble
-          HStack(spacing: 12) {
+        // 横向き: キャラクターと吹き出しを1段に（しっぽはキャラクターへ）。
+        // きく・かきじゅんは、仕切りをはさんで下に離す（話しているのはキャラクター。D231）。
+        VStack(spacing: 20) {
+          HStack(spacing: 8) {
             mascot
-            LetterActions(model: model)
+            bubble
           }
+          Capsule().fill(Theme.inkSoft.opacity(0.25)).frame(height: 3)
+          LetterActions(model: model)
         }
       } else {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
           mascot
           bubble
+          Capsule().fill(Theme.inkSoft.opacity(0.25)).frame(width: 3, height: 80)
+            .padding(.horizontal, 12)
           LetterActions(model: model)
         }
       }
@@ -275,11 +280,12 @@ struct WritingHelper: View {
     .onChange(of: celebrating) { _, now in
       if now { hopTwice() }
     }
+    .onChange(of: model.nudges) { _, _ in hopTwice() }
   }
 
   private var mascot: some View {
     MainCharacterArt(
-      character: ProgressStore.shared.mainCharacter, size: vertical ? 92 : 84,
+      character: ProgressStore.shared.mainCharacter, size: vertical ? 84 : 84,
       pose: celebrating ? .happy : .normal
     )
     .offset(y: hop)
@@ -302,17 +308,16 @@ struct WritingHelper: View {
   private var bubble: some View {
     let line = VoicePlayer.shared.caption ?? model.guidance
     return SpeechBubble(
-      tail: vertical ? .down : .left, tailOffset: vertical ? -(width / 2 - 84) : 0,
-      tilt: vertical ? -1.5 : 0, popKey: line,
-      horizontalPadding: 20, verticalPadding: 12
+      tail: .left, tailOffset: 0, tilt: 0, popKey: line,
+      horizontalPadding: 16, verticalPadding: 10
     ) {
       Text(line).font(.ui(vertical ? 22 : 24, bold: true))
-        .lineLimit(2).minimumScaleFactor(0.7)
+        .lineLimit(3).minimumScaleFactor(0.7)
     }
     // 吹き出しの言葉の長さで、ほかのボタンが動かないよう、場所を決めて取っておく（D218）。
-    // 横向き（縦に並べる）は高さ、縦向きは残りの幅と高さを固定にして、中で折り返す・縮める。
+    // 高さを固定にして、中で折り返す・縮める。しっぽは、すぐ左のキャラクターに向ける（D231）。
     .frame(
-      maxWidth: vertical ? width : .infinity, minHeight: vertical ? 132 : 104,
-      maxHeight: vertical ? 132 : 104, alignment: vertical ? .bottom : .leading)
+      maxWidth: .infinity, minHeight: vertical ? 120 : 104, maxHeight: vertical ? 120 : 104,
+      alignment: .leading)
   }
 }

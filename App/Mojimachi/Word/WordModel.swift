@@ -54,6 +54,10 @@ final class WordModel {
   private let store = ProgressStore.shared
   /// いまの字の書いた線（マス 0〜1000。学習記録に残す）。
   private var lines: [Polyline] = []
+  /// 何も書かずに「できた！」を押したときの、やさしいひとこと（D231）。書き始めたら消える。
+  private(set) var notice: String?
+  /// 「まず かいてみよう」を言うたびに増える（キャラクターが跳ねる合図）。
+  private(set) var nudges = 0
   private var judgeTask: Task<Void, Never>?
 
   var side: Double {
@@ -291,6 +295,7 @@ final class WordModel {
     for effect in effects {
       switch effect {
       case .keepStroke:
+        notice = nil
         hintStroke = nil
         replay = nil
         strokes.mergeTail(pieces: pendingPieces) { $0.flatMap { $0 } }
@@ -299,6 +304,7 @@ final class WordModel {
         // 1画書けたら、ド→レ→ミと高くなる音（§3.9）。
         SoundPlayer.shared.play(.stroke(max(strokes.count - 1, 0)))
       case .rejectStroke(let hint):
+        notice = nil
         // 続きから書く途中の線も、まとめて消す（D191）。
         strokes.removeTail(pieces: pendingPieces)
         lines.removeTail(pieces: pendingPieces)
@@ -310,6 +316,9 @@ final class WordModel {
         strokes.removeBeforeLast(pieces: pendingPieces)
         lines.removeBeforeLast(pieces: pendingPieces)
         pendingPieces = 0
+      case .nothingWritten:
+        notice = "まず ここに かいてみよう"
+        nudges += 1
       case .replayModel(let stroke):
         replay = ModelReplay(stroke: stroke, start: Date())
         replayTask?.cancel()

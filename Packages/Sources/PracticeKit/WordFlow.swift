@@ -26,6 +26,8 @@ public enum WordEffect: Sendable, Equatable {
   case replayModel(stroke: Int)
   /// じぶんで で合わなかったので、お手本を重ねて見せてから うすく で1回だけ書く（D56）。
   case showModelAndRetryFaint(JudgeResult)
+  /// 「できた！」を押したが、まだ何も書いていない（D231）。
+  case nothingWritten
   /// 1字が書けた。`progress` は物の色づきの進み具合（0〜1。D55）。
   case characterDone(index: Int, progress: Double, rating: Rating, rescued: Bool)
   /// 次の字に進んだ。
@@ -139,7 +141,7 @@ public struct WordFlow: Sendable {
   }
 
   private mutating func judgeWhole() -> [WordEffect] {
-    guard !strokes.isEmpty else { return [] }
+    guard !strokes.isEmpty else { return [.nothingWritten] }
     let result = judges[index].judge(written: strokes, preset: preset)
     if result.passed, let rating = result.rating {
       return complete(rating: rating)

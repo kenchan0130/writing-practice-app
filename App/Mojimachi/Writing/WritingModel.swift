@@ -68,6 +68,10 @@ final class WritingModel {
   private(set) var rescued = false
   /// ④ で合わなかったとき、どの画がちがったか（色をつける画と、お手本で見せる画。D195）。
   private(set) var wrongFeedback: JudgeFeedback?
+  /// 「できた！」を押したときの、やさしいひとこと（何も書いていない・形だけのずれ。D231）。次に書き始めるまで出す。
+  private(set) var notice: String?
+  /// 「まず かいてみよう」を言うたびに増える（キャラクターが小さく跳ねる合図。D231）。
+  private(set) var nudges = 0
   /// すうじ あそび（D45・D67・D199）: 数字を書けたとき、ごほうびに見せるりんごの数。ごほうびで見せる。0 なら何も出さない。
   private(set) var appleCount = 0
   /// 1字書けたあとのごほうびの演出を出しているか（D152）。
@@ -235,6 +239,7 @@ final class WritingModel {
     if let feedback = wrongFeedback, finishedRating == nil {
       return Self.message(for: feedback.kind)
     }
+    if let notice, finishedRating == nil { return notice }
     if finishedRating != nil {
       // 終わり方のヒントも、キャラクターの吹き出しに入れる（言葉は1か所。D218）。
       return endingHint?.message ?? "じょうずに かけたね！"
@@ -334,11 +339,27 @@ final class WritingModel {
     loadCharacter()
   }
 
-  /// 「できた！」（④。D56）。いつでも押せる。
+  /// 「できた！」（④。D56）。いつでも押せる。押したら、かならず何か返す（D231）。
   func judgeNow() {
     judgeTask?.cancel()
     highlightsDone = false
+    // 合わなかった字が紙に残ったまま、もう一度押されたとき: 流れの中の線は空なので、
+    // 同じ結果をもう一度見せる（何も起きないように見せない。D231）。
+    if step == .jibunde, !strokes.isEmpty, flow?.strokes.isEmpty == true, let result,
+      !result.passed
+    {
+      clearFeedback()
+      showFeedback(for: result)
+      showFallbackNotice(for: result)
+      return
+    }
     apply(flow?.handle(.doneWriting) ?? [])
+  }
+
+  /// 合わなかったのに、色をつける画も見せる画もないとき（形だけのずれなど）の、やさしいひとこと（D231）。
+  private func showFallbackNotice(for result: JudgeResult) {
+    guard !result.passed, wrongFeedback == nil else { return }
+    notice = "もういちど かいてみよう"
   }
 
   /// 「ひとつ もどす」（④。D56）。
@@ -436,6 +457,7 @@ final class WritingModel {
   /// まちがいの見せ方と、動かしているお手本を消す。
   private func clearFeedback() {
     wrongFeedback = nil
+    notice = nil
     replay = nil
     replayTask?.cancel()
   }
@@ -492,7 +514,12 @@ final class WritingModel {
       case .showResult(let result):
         self.result = result
         if !result.passed { showFeedback(for: result) }
+        if !result.passed { showFallbackNotice(for: result) }
         if !result.passed { record(stage: .jibunde, passed: false, issues: result.issues) }
+      case .nothingWritten:
+        // まだ何も書いていない。ことばだけでやさしく伝える（声のファイルは増やさない。D231）。
+        notice = "まず ここに かいてみよう"
+        nudges += 1
       case .finished(let rating, let rescued):
         finishedRating = rating
         self.rescued = rescued
@@ -621,6 +648,7 @@ final class WritingModel {
     if case .began = event {
       judgeTask?.cancel()
       highlightsDone = false
+      notice = nil
       if let character {
         recorder.accidentalTouch = AccidentalTouch(
           character: character, expectedStroke: step == .jibunde ? nil : flow?.expectedStroke)

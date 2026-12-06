@@ -125,22 +125,26 @@ struct WordWritingView: View {
   private func helperRow(vertical: Bool, width: CGFloat) -> some View {
     Group {
       if vertical {
-        VStack(spacing: 12) {
-          bubble(vertical: true, width: width)
-          HStack(spacing: 12) {
+        // キャラクターと吹き出しを1段に。きく・かきじゅんは、仕切りをはさんで下に離す（D231）。
+        VStack(spacing: 20) {
+          HStack(spacing: 8) {
             mascot
-            Spacer(minLength: 0)
-            actions
+            bubble(vertical: true, width: width)
           }
+          Capsule().fill(Theme.inkSoft.opacity(0.25)).frame(height: 3)
+          actions
         }
       } else {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
           mascot
           bubble(vertical: false, width: width)
+          Capsule().fill(Theme.inkSoft.opacity(0.25)).frame(width: 3, height: 80)
+            .padding(.horizontal, 12)
           actions
         }
       }
     }
+    .onChange(of: model.nudges) { _, _ in hopOnce() }
     .onChange(of: model.wordDone) { _, now in
       guard now, !Motion.reduced else { return }
       Task {
@@ -166,6 +170,7 @@ struct WordWritingView: View {
   private var line: String {
     if let caption = VoicePlayer.shared.caption { return caption }
     if model.wordDone { return "じょうずに かけたね！" }
+    if let notice = model.notice { return notice }
     if model.missResult != nil { return WritingModel.message(for: .shape) }
     switch model.mode {
     case .nazoru: return "ここから かいてみよう"
@@ -176,16 +181,24 @@ struct WordWritingView: View {
 
   private func bubble(vertical: Bool, width: CGFloat) -> some View {
     SpeechBubble(
-      tail: vertical ? .down : .left, tailOffset: vertical ? -(width / 2 - 84) : 0,
-      tilt: vertical ? -1.5 : 0, popKey: line,
-      horizontalPadding: 20, verticalPadding: 12
+      tail: .left, tailOffset: 0, tilt: 0, popKey: line,
+      horizontalPadding: 16, verticalPadding: 10
     ) {
       Text(line).font(.ui(vertical ? 22 : 24, bold: true))
-        .lineLimit(2).minimumScaleFactor(0.7)
+        .lineLimit(3).minimumScaleFactor(0.7)
     }
     .frame(
-      maxWidth: vertical ? width : .infinity, minHeight: vertical ? 132 : 104,
-      maxHeight: vertical ? 132 : 104, alignment: vertical ? .bottom : .leading)
+      maxWidth: .infinity, minHeight: vertical ? 120 : 104, maxHeight: vertical ? 120 : 104,
+      alignment: .leading)
+  }
+
+  private func hopOnce() {
+    guard !Motion.reduced else { return }
+    Task {
+      withAnimation(.easeOut(duration: 0.16)) { hop = -24 }
+      try? await Task.sleep(for: .seconds(0.16))
+      withAnimation(.easeIn(duration: 0.16)) { hop = 0 }
+    }
   }
 
   /// 書く場所と、紙の縁の帯、紙の下のまん中の進むボタン。字ごとのごほうび・変身は紙の上に（D218）。
@@ -311,7 +324,7 @@ struct WordWritingView: View {
           model.clearLetter()
         }
       } else {
-        ToolStripButton(title: "やりなおす", systemImage: "arrow.counterclockwise", width: width) {
+        ToolStripButton(title: "やりなおす", systemImage: "eraser.fill", width: width) {
           model.clearLetter()
         }
       }
