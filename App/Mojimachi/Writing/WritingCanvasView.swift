@@ -176,7 +176,7 @@ struct WritingCanvasView: View {
   private func stripTools(width: CGFloat) -> some View {
     if model.isOnboarding {
       if model.finishedRating == nil {
-        ToolStripButton(title: "やりなおす", systemImage: "arrow.counterclockwise", width: width) {
+        ToolStripButton(title: "やりなおす", systemImage: "eraser.fill", width: width) {
           model.retryStep()
         }
         .simultaneousGesture(TapGesture().onEnded { model.cancelAutoAdvance() })
@@ -188,7 +188,7 @@ struct WritingCanvasView: View {
         model.restartCharacter()
       }
     } else if model.step == .nazoru || model.step == .usuku {
-      ToolStripButton(title: "やりなおす", systemImage: "arrow.counterclockwise", width: width) {
+      ToolStripButton(title: "やりなおす", systemImage: "eraser.fill", width: width) {
         model.retryStep()
       }
     } else if model.step == .jibunde {

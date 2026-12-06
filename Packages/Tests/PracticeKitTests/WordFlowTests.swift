@@ -56,6 +56,14 @@ struct WordFlowTests {
     #expect(flow.index == 1)
   }
 
+  @Test("何も書かずに「できた！」を押したら、やさしく知らせる（D231）")
+  func wordDoneWithNothingWritten() throws {
+    let chars = try Self.word("くつ")
+    var flow = WordFlow(characters: chars, mastered: [chars[0].id], preset: .hajimete)
+    #expect(flow.handle(.doneWriting) == [.nothingWritten])
+    #expect(flow.mode == .jibunde)
+  }
+
   @Test("なぞる で同じ画を3回続けて書けなくても、行き止まりにせず次の字へ（D46・D191）")
   func noDeadEnd() throws {
     let chars = try Self.word("くつ")
