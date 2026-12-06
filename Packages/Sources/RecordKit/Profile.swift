@@ -80,11 +80,13 @@ public struct Profile: Sendable, Hashable, Codable, Identifiable {
   public var dailyGoal: Int
   /// ペンの色（D88）。まだ選んでいない子は nil（はじめての起動で選ぶ）。
   public var penColor: PenColor?
+  /// この子の練習の設定（D227）。まだ決めていない項目は nil。
+  public var settings: ChildSettings
 
   public init(
     id: UUID = UUID(), name: String, honorific: Honorific = .none, face: String,
     handedness: Handedness = .right, dailyGoal: Int = 5,
-    penColor: PenColor? = nil
+    penColor: PenColor? = nil, settings: ChildSettings = ChildSettings()
   ) {
     self.id = id
     self.name = name
@@ -93,6 +95,21 @@ public struct Profile: Sendable, Hashable, Codable, Identifiable {
     self.handedness = handedness
     self.dailyGoal = Self.dailyGoals.contains(dailyGoal) ? dailyGoal : 5
     self.penColor = penColor
+    self.settings = settings
+  }
+
+  // 前の版の保存には `settings` がない。なくても読めるようにする。
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(UUID.self, forKey: .id)
+    name = try container.decode(String.self, forKey: .name)
+    honorific = try container.decode(Honorific.self, forKey: .honorific)
+    face = try container.decode(String.self, forKey: .face)
+    handedness = try container.decode(Handedness.self, forKey: .handedness)
+    dailyGoal = try container.decode(Int.self, forKey: .dailyGoal)
+    penColor = try container.decodeIfPresent(PenColor.self, forKey: .penColor)
+    settings =
+      try container.decodeIfPresent(ChildSettings.self, forKey: .settings) ?? ChildSettings()
   }
 
   /// 画面に出す呼び名（「ゆうとくん」）。声は呼び名を読まない（D76）。

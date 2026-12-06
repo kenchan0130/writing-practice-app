@@ -77,3 +77,82 @@ struct ProfileTests {
     #expect(Profile(name: "a", face: "a").penColor == nil)
   }
 }
+
+@Suite("子どもごとの設定（D227）")
+struct ChildSettingsTests {
+  private let legacy = ChildSettings(
+    judgePreset: "shikkari", showsEndingHints: false, modelSpeed: "slow", largeGrid: true,
+    usesPressure: false, showsSubtitles: false, mainCharacter: "hira")
+
+  @Test("何も決めていない子は、この iPad の前の値になる")
+  func fallsBackToLegacy() {
+    let resolved = ChildSettings().resolved(legacy: legacy)
+    #expect(resolved.asSettings == legacy)
+  }
+
+  @Test("その子が決めた値は、前の値より先")
+  func rowWins() {
+    let own = ChildSettings(judgePreset: "kicchiri", mainCharacter: "run")
+    let resolved = own.resolved(legacy: legacy)
+    #expect(resolved.judgePreset == "kicchiri")
+    #expect(resolved.mainCharacter == "run")
+    // 決めていない項目は、前の値のまま
+    #expect(resolved.modelSpeed == "slow")
+    #expect(resolved.largeGrid)
+  }
+
+  @Test("どちらも無ければ最初の値")
+  func defaultsWhenNothing() {
+    let resolved = ChildSettings().resolved(legacy: ChildSettings())
+    #expect(resolved == ChildSettings.defaults)
+    #expect(resolved.judgePreset == "hajimete")
+    #expect(resolved.showsEndingHints)
+    #expect(resolved.modelSpeed == "normal")
+    #expect(!resolved.largeGrid)
+    #expect(resolved.usesPressure)
+    #expect(resolved.showsSubtitles)
+    #expect(resolved.mainCharacter == "ton")
+  }
+
+  @Test("false も、決めた値として前の値より先")
+  func falseIsAValue() {
+    let own = ChildSettings(showsEndingHints: false, usesPressure: false)
+    let resolved = own.resolved(legacy: ChildSettings(showsEndingHints: true, usesPressure: true))
+    #expect(!resolved.showsEndingHints)
+    #expect(!resolved.usesPressure)
+  }
+
+  @Test("保存と読み込みで同じになる。settings がない古い保存も読める")
+  func codable() throws {
+    let profile = Profile(
+      name: "はな", honorific: .chan, face: "a", penColor: .red,
+      settings: ChildSettings(judgePreset: "naretekita", largeGrid: true))
+    let data = try JSONEncoder().encode(profile)
+    #expect(try JSONDecoder().decode(Profile.self, from: data) == profile)
+    #expect(
+      try JSONDecoder().decode(ChildSettings.self, from: JSONEncoder().encode(profile.settings))
+        == profile.settings)
+    let old = Data(
+      #"{"id":"00000000-0000-0000-0000-000000000001","name":"a","honorific":"none","face":"x","handedness":"right","dailyGoal":5}"#
+        .utf8)
+    let decoded = try JSONDecoder().decode(Profile.self, from: old)
+    #expect(decoded.settings.isEmpty)
+  }
+
+  @Test("新しい子は、最初の値をすべて持って始める")
+  func newChildStartsWithDefaults() {
+    let settings = ChildSettings.defaults.asSettings
+    #expect(!settings.isEmpty)
+    // 前の iPad の値があっても、新しい子は最初の値
+    #expect(settings.resolved(legacy: legacy) == ChildSettings.defaults)
+  }
+
+  @Test("前の設定から変わった項目だけを取り出す")
+  func changesFromOld() {
+    let old = ChildSettings(judgePreset: "hajimete", largeGrid: false)
+    let new = ChildSettings(judgePreset: "hajimete", modelSpeed: "fast", largeGrid: true)
+    let changes = new.changes(from: old)
+    #expect(changes == ChildSettings(modelSpeed: "fast", largeGrid: true))
+    #expect(new.changes(from: new).isEmpty)
+  }
+}

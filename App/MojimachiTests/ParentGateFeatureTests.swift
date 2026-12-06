@@ -9,7 +9,7 @@ import Testing
 @Suite("保護者用の確認の流れ")
 @MainActor
 struct ParentGateFeatureTests {
-  /// いつも 12 × 3 = 36 の問題が出る確認。
+  /// いつも 3 × 3 = 9 の問題が出る確認（九九。D224）。
   private static func store(deviceAuthRequired: Bool = false, authResult: Bool = true)
     -> TestStore<ParentGateFeature.State, ParentGateFeature.Action>
   {
@@ -37,11 +37,11 @@ struct ParentGateFeatureTests {
   @Test("正しい答えで通る")
   func correctAnswerPasses() async {
     let store = Self.store()
-    #expect(store.state.gate.question.answer == 36)
-    await Self.type(store, "36")
+    #expect(store.state.gate.question.answer == 9)
+    await Self.type(store, "9")
     await store.send(.keyPressed("OK")) {
       $0.input = ""
-      _ = $0.gate.answer(36, at: 1000)
+      _ = $0.gate.answer(9, at: 1000)
     }
     await store.receive(.passed) {
       $0.gate.open(at: 1000)
@@ -71,10 +71,10 @@ struct ParentGateFeatureTests {
     }
     #expect(!store.state.gate.isOpen(at: 1000))
     // ロック中は正しい答えでも通らない。
-    await Self.type(store, "36")
+    await Self.type(store, "9")
     await store.send(.keyPressed("OK")) {
       $0.input = ""
-      _ = $0.gate.answer(36, at: 1000)
+      _ = $0.gate.answer(9, at: 1000)
       $0.message = "31 秒待ってから試してください"
       $0.wrongCount += 1
     }
@@ -84,10 +84,10 @@ struct ParentGateFeatureTests {
   @Test("iPad の確認を求めるときは、確認が通ってから通る")
   func deviceAuthRequired() async {
     let store = Self.store(deviceAuthRequired: true, authResult: true)
-    await Self.type(store, "36")
+    await Self.type(store, "9")
     await store.send(.keyPressed("OK")) {
       $0.input = ""
-      _ = $0.gate.answer(36, at: 1000)
+      _ = $0.gate.answer(9, at: 1000)
     }
     // iPad の確認が通るまでは、有効にならない。
     #expect(!store.state.gate.isOpen(at: 1000))
@@ -102,10 +102,10 @@ struct ParentGateFeatureTests {
   @Test("iPad の確認が通らなければ、通さない")
   func deviceAuthDenied() async {
     let store = Self.store(deviceAuthRequired: true, authResult: false)
-    await Self.type(store, "36")
+    await Self.type(store, "9")
     await store.send(.keyPressed("OK")) {
       $0.input = ""
-      _ = $0.gate.answer(36, at: 1000)
+      _ = $0.gate.answer(9, at: 1000)
     }
     await store.receive(.deviceAuthFinished(false)) {
       $0.message = "iPad の確認ができませんでした"
@@ -119,10 +119,10 @@ struct ParentGateFeatureTests {
   @Test("子どもの切り替えに使ったあとは、閉じる（D193）")
   func closeAfterSwitchUse() async {
     let store = Self.store()
-    await Self.type(store, "36")
+    await Self.type(store, "9")
     await store.send(.keyPressed("OK")) {
       $0.input = ""
-      _ = $0.gate.answer(36, at: 1000)
+      _ = $0.gate.answer(9, at: 1000)
     }
     await store.receive(.passed) {
       $0.gate.open(at: 1000)
@@ -149,7 +149,7 @@ struct ParentGateFeatureTests {
     ParentGateFeature.State, ParentGateFeature.Action
   > {
     var gate = ParentGate(random: { 0 })
-    _ = gate.answer(36, at: 1000)
+    _ = gate.answer(9, at: 1000)
     gate.open(at: 1000)
     return TestStore(initialState: ParentGateFeature.State(gate: gate)) {
       ParentGateFeature()

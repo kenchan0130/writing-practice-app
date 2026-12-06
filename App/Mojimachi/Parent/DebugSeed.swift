@@ -4,6 +4,22 @@
 
   /// 確かめ用の学習記録（`-seedSamples YES`）。お手本の線を少しずらして、書いた線の代わりにする。
   enum DebugSeed {
+    /// 子が2人いる状態にする（保護者用の画面の、子を選ぶメニューの確かめ用。`-seedChildren YES`）。
+    /// 使っている子は「ゆうと」、もう1人は「はな」（判定は「きっちり」、主人公は「ひら」）。
+    static func children() {
+      let store = ProgressStore.shared
+      guard store.profiles.profiles.count < 2, var first = store.currentProfile else { return }
+      first.name = "ゆうと"
+      first.honorific = .kun
+      store.updateProfile(first)
+      let hana = Profile(name: "はな", honorific: .chan, face: ProgressStore.faces[1])
+      guard store.addProfile(hana) else { return }
+      store.setSetting(of: hana.id) {
+        $0.judgePreset = "kicchiri"
+        $0.mainCharacter = "hira"
+      }
+    }
+
     /// きょうの字を `count` 字と、きのうの1字を足す（ホームの確かめ用。`-seedRecords N`）。
     static func today(count: Int) {
       let store = ProgressStore.shared

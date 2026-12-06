@@ -147,7 +147,7 @@ struct ProfileVanishStoreTests {
     #expect(records.loadProfiles().allSatisfy { $0.id != old.id })
   }
 
-  @Test("おねがい・ステッカー・おもちゃばこ・リセットも、行が消えたら書かない")
+  @Test("設定・ステッカー・おもちゃばこ・リセットも、行が消えたら書かない")
   func otherWritesAreGated() throws {
     let (store, records, old) = try makeNamedStore()
     store.place(PlacedObject(word: "くるま", symbol: "car"))
@@ -160,9 +160,9 @@ struct ProfileVanishStoreTests {
 
     let (store2, records2, old2) = try makeNamedStore()
     records2.deleteProfile(old2.id)
-    store2.makeWish(item: "あ")
+    store2.largeGrid = true
     #expect(records2.rowCount() == 0)
-    #expect(store2.wishes.isEmpty)
+    #expect(records2.loadProfiles().allSatisfy { $0.id != old2.id })
 
     let (store3, records3, old3) = try makeNamedStore()
     records3.deleteProfile(old3.id)

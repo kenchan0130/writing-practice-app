@@ -33,8 +33,8 @@ The app stores this on the iPad:
 - Practice records (letters written, dates, judgment results)
 - The shape of the lines the child drew (for each letter, the first time and a few recent times)
 - Collected items, the town layout, and clothes worn
-- A record of when the child tapped "ask a grown-up" on a locked letter
-- Settings (judgment strictness, volume, captions, and so on)
+- Per-child settings (judgment strictness, stroke-ending hints, model speed, larger grid, pen pressure, captions, and main character). When iCloud sync (below) is on, these sync through iCloud together with that child's records.
+- Settings for this iPad only (voice and effects volume, mute all sounds, and so on). The sound volume is not synced to iCloud and stays on this iPad.
 
 If the iPad is signed in to iCloud and "Sync with iCloud" is on in the parent area, the app also stores these records in the parent's iCloud private database (CloudKit).
 

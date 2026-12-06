@@ -2,6 +2,7 @@ import XCTest
 
 /// 何も買っていない子の、ひらがなのことばの鍵（D223）。無料の30語だけ書ける。
 /// ほかのことばは、ねむっている見た目で2枚まで。押すと「この ことばは まだ ねむっているよ」。価格は出ない。
+/// 「おとなのひとへ」は、保護者用の確認を通ったあとだけ購入へ進む（D228）。
 final class FlowHiraganaLockUITests: MojimachiUITestCase {
   private static let wordTitle = "この ことばは まだ ねむっているよ"
 
@@ -23,23 +24,34 @@ final class FlowHiraganaLockUITests: MojimachiUITestCase {
     let title = app.staticTexts["lockTitle"]
     XCTAssertTrue(title.waitForExistence(timeout: 10), "鍵のカードが出ない")
     XCTAssertEqual(title.label, Self.wordTitle)
-    XCTAssertTrue(button("おとなのひとに おねがいする").exists, "おねがいのボタンが出ない")
+    XCTAssertTrue(button("おとなのひとへ").exists, "「おとなのひとへ」のボタンが出ない")
+    XCTAssertFalse(button("おとなのひとに おねがいする").exists, "おねがいのボタンが残っている")
     XCTAssertFalse(
       app.staticTexts.matching(NSPredicate(format: "label CONTAINS '¥' OR label CONTAINS '円'"))
         .firstMatch.exists, "価格が出ている")
-    // 1回目は「おねがい できたよ」。
-    tap(button("おとなのひとに おねがいする"), "おねがい")
-    XCTAssertEqual(title.label, "おねがい できたよ")
-    // カードは自動で閉じる。同じ日の2回目は「おねがい したよ」（記録は増やさない）。
-    XCTAssertTrue(
-      app.buttons["lockClose"].firstMatch.waitForNonExistence(timeout: 10), "カードが閉じない")
+    // 押すと、カードが閉じて、保護者用の確認が出る。戻ると、何も出さずに ことばの画面へ。
+    tap(button("おとなのひとへ"), "おとなのひとへ")
+    XCTAssertTrue(app.staticTexts["保護者の方へ"].waitForExistence(timeout: 10), "確認の画面が出ない")
+    XCTAssertTrue(waitUntilGone(title), "カードが閉じない")
+    app.buttons["キャンセル"].tap()
+    XCTAssertTrue(waitUntilGone(app.staticTexts["保護者の方へ"]), "確認が閉じない")
+    XCTAssertTrue(button("ねこ").waitForExistence(timeout: 10), "ことばの画面へ戻らない")
+    XCTAssertFalse(title.exists, "カードが残っている")
+    XCTAssertFalse(app.staticTexts["おねがい できたよ"].exists)
+    // 確認を通ると、購入の項目が開く。「ひらがなの ことば」のひとことが目立つ（D228）。
     tap(rabbit, "ねむっている うさぎ（2回目）")
-    XCTAssertTrue(title.waitForExistence(timeout: 10))
-    XCTAssertEqual(title.label, Self.wordTitle)
-    tap(button("おとなのひとに おねがいする"), "おねがい（2回目）")
-    XCTAssertEqual(title.label, "おねがい したよ")
+    tap(button("おとなのひとへ"), "おとなのひとへ（2回目）")
+    answerGate()
+    XCTAssertTrue(app.navigationBars["購入"].waitForExistence(timeout: 10), "購入が開かない")
+    let intent = app.staticTexts["purchaseIntent"].firstMatch
+    XCTAssertTrue(intent.waitForExistence(timeout: 10), "開こうとしたものが出ない")
+    XCTAssertEqual(intent.label, "お子さまがひらがなの ことばを開こうとしました")
     XCTAssertTrue(
-      app.buttons["lockClose"].firstMatch.waitForNonExistence(timeout: 10), "カードが閉じない")
+      app.staticTexts["purchaseHighlight"].firstMatch.exists, "ひらがなの ことばのひとことが目立たない")
+    // 閉じると、ことばの画面へ戻る。カードは出ない。
+    app.buttons["閉じる"].firstMatch.tap()
+    XCTAssertTrue(button("ねこ").waitForExistence(timeout: 10), "閉じたあと戻らない")
+    XCTAssertFalse(title.exists)
   }
 
   /// 1画面に出る ねむっていることばは 2枚まで。ほかのことばは、見えない。

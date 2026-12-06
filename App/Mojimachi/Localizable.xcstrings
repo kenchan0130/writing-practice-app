@@ -1,6 +1,105 @@
 {
   "sourceLanguage": "ja",
   "strings": {
+    "この iPad の音": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sounds on This iPad"
+          }
+        }
+      }
+    },
+    "お子さまが%@を開こうとしました": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your child tried to open %@"
+          }
+        }
+      }
+    },
+    "%@の設定": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings for %@"
+          }
+        }
+      }
+    },
+    "おとなのひとへ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Grown-ups"
+          }
+        }
+      }
+    },
+    "この子の記録です": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This child's records"
+          }
+        }
+      }
+    },
+    "主人公": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Main character"
+          }
+        }
+      }
+    },
+    "いっしょに かく ともだち": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing buddy"
+          }
+        }
+      }
+    },
+    "子どもの画面に出てくるキャラクターです。子どもが自分で選ぶこともできます。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The character shown on your child's screens. Your child can also choose it."
+          }
+        }
+      }
+    },
+    "この iPad で使うすべての子どもに同じです。オンにすると、声も効果音もすべて止めます。iPad が消音のときも、音は出ません。つまみを離すと、その大きさで1回鳴らします。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same for every child using this iPad. When on, voices and sound effects are all muted. No sound plays when the iPad is silent either. Releasing a slider plays a sample once."
+          }
+        }
+      }
+    },
     "インターネットに つながっていないようです。通信を確かめて、もう一度試してください。": {
       "extractionState": "manual",
       "localizations": {
@@ -135,17 +234,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, locked"
-          }
-        }
-      }
-    },
-    "%@が、%@をやりたがっています（%@）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%1$@ wants to try %2$@ (%3$@)"
           }
         }
       }
@@ -810,17 +898,6 @@
         }
       }
     },
-    "おとなのひとに おねがいする": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ask a grown-up"
-          }
-        }
-      }
-    },
     "おもちゃばこ": {
       "extractionState": "manual",
       "localizations": {
@@ -850,28 +927,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Your child"
-          }
-        }
-      }
-    },
-    "お子さまからのおねがい": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Requests from your child"
-          }
-        }
-      }
-    },
-    "お子さまが鍵のかかった文字を見て、おとなにおねがいしました。購入するかどうかは、保護者の方が決めてください。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your child saw a locked letter and asked a grown-up. Whether to buy is up to you."
           }
         }
       }
@@ -3159,17 +3214,6 @@
         }
       }
     },
-    "確認した": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Got it"
-          }
-        }
-      }
-    },
     "筆圧を使う": {
       "extractionState": "manual",
       "localizations": {
@@ -3408,17 +3452,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sound"
-          }
-        }
-      }
-    },
-    "音と表示": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sound & Display"
           }
         }
       }
@@ -3921,17 +3954,6 @@
         }
       }
     },
-    "オンにすると、声も効果音もすべて止めます。iPad が消音のときも、音は出ません。つまみを離すと、その大きさで1回鳴らします。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When on, all voices and sound effects stop. Sounds also stay off when the iPad is muted. Releasing a slider plays one sound at that volume."
-          }
-        }
-      }
-    },
     "削除": {
       "extractionState": "manual",
       "localizations": {
@@ -3961,17 +3983,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "To reset just one child, use Children."
-          }
-        }
-      }
-    },
-    "お子さまが鍵のかかった文字を見て、おとなにおねがいしました。購入するかどうかは、保護者の方が決めてください。左へなぞると消せます。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your child saw a locked letter and asked a grown-up. You decide whether to buy. Swipe left to dismiss."
           }
         }
       }

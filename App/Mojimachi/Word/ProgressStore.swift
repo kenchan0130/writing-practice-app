@@ -55,8 +55,6 @@ final class ProgressStore {
   private(set) var stickerEvents: [StickerEvent] = []
   /// 持っているステッカーと、貼ってある場所（行から計算する）。
   var stickers: [OwnedSticker] { StickerBook.owned(stickerEvents) }
-  /// 子どもたちの「おねがい」（D160）。まとめて見せるのは `wishNotices`。
-  private(set) var wishes: [Wish] = []
   /// 最後に保存した時刻（保護者用の画面の「学習記録の管理」に出す。D63）。
   private(set) var lastSaved: Date?
 
@@ -65,13 +63,76 @@ final class ProgressStore {
     Set(log.map.filter { $0.value == .wroteAlone }.map(\.key))
   }
 
-  /// 判定のおまかせ設定（D22）。
+  // MARK: - 子どもごとの練習の設定（D227）
+
+  /// 子ども1人の練習の設定（すべて決まった値。`ChildSettings` から3段で決める）。
+  struct PracticeSettings: Equatable {
+    var preset: JudgePreset
+    var showsEndingHints: Bool
+    var modelSpeed: ModelSpeed
+    var largeGrid: Bool
+    var usesPressure: Bool
+    var showsSubtitles: Bool
+    var mainCharacter: MainCharacter
+  }
+
+  /// この iPad の、前の版の全体の設定（D227）。子が決めていない項目は、これを使う。
+  /// 前の版は iPad ぜんたいに1つだった。起動のときに読むだけで、もう書かない。
+  private let legacySettings: ChildSettings
+
+  private static func readLegacy(_ defaults: UserDefaults) -> ChildSettings {
+    ChildSettings(
+      judgePreset: defaults.string(forKey: "preset"),
+      showsEndingHints: defaults.object(forKey: "showsEndingHints") as? Bool,
+      modelSpeed: defaults.string(forKey: "modelSpeed"),
+      largeGrid: defaults.object(forKey: "largeGrid") as? Bool,
+      usesPressure: defaults.object(forKey: "usesPressure") as? Bool,
+      showsSubtitles: defaults.object(forKey: "showsSubtitles") as? Bool,
+      mainCharacter: defaults.string(forKey: mainCharacterKey))
+  }
+
+  /// その子の設定（保護者用の画面で見ている子にも使う）。子がいなければ最初の値。
+  func practiceSettings(of id: UUID?) -> PracticeSettings {
+    let resolved = (profiles.profile(id)?.settings ?? ChildSettings())
+      .resolved(legacy: legacySettings)
+    return PracticeSettings(
+      preset: JudgePreset(rawValue: resolved.judgePreset) ?? .hajimete,
+      showsEndingHints: resolved.showsEndingHints,
+      modelSpeed: ModelSpeed(rawValue: resolved.modelSpeed) ?? .normal,
+      largeGrid: resolved.largeGrid, usesPressure: resolved.usesPressure,
+      showsSubtitles: resolved.showsSubtitles,
+      mainCharacter: MainCharacter(rawValue: resolved.mainCharacter) ?? .ton)
+  }
+
+  /// その子の設定を1つ変える。保護者が変えたときだけ書く（読み込みでは書かない。D227）。
+  /// 書くのは、変えた項目だけ（古い写しの値で、ほかの iPad の新しい値を上書きしない）。
+  /// 最初の子（まだ保存していない）なら、このときに子ごと保存する（アプリを閉じても残る。D194）。
+  func setSetting(of id: UUID, _ change: (inout ChildSettings) -> Void) {
+    guard var profile = profiles.profile(id) else { return }
+    let old = profile.settings
+    change(&profile.settings)
+    guard profile.settings != old else { return }
+    persist(profile, settingsPatch: profile.settings.changes(from: old))
+  }
+
+  /// 最初の子を保存するとき、決めていない設定を、前の iPad の値か最初の値で埋める（D227）。
+  private func filledForFirstSave(_ profile: Profile) -> Profile {
+    var profile = profile
+    profile.settings = profile.settings.resolved(legacy: legacySettings).asSettings
+    return profile
+  }
+
+  private var current: PracticeSettings { practiceSettings(of: currentProfileID) }
+
+  /// 判定のおまかせ設定（D22）。いまの子の分。
   var preset: JudgePreset {
-    didSet { defaults.set(preset.rawValue, forKey: "preset") }
+    get { current.preset }
+    set { setSetting(of: currentProfileID) { $0.judgePreset = newValue.rawValue } }
   }
   /// とめ・はね・はらいのヒントを出す（D145）。
   var showsEndingHints: Bool {
-    didSet { defaults.set(showsEndingHints, forKey: "showsEndingHints") }
+    get { current.showsEndingHints }
+    set { setSetting(of: currentProfileID) { $0.showsEndingHints = newValue } }
   }
   /// 保護者用の確認で iPad のパスコードも求める（D64）。
   var requiresDeviceAuth: Bool {
@@ -101,13 +162,25 @@ final class ProgressStore {
   var effectVolume: Double { didSet { defaults.set(effectVolume, forKey: "effectVolume") } }
   /// おとなしモード（声も含めてすべての音を止める。§3.9）。
   var quietMode: Bool { didSet { defaults.set(quietMode, forKey: "quietMode") } }
-  /// 字幕（吹き出し）。最初はオン（§3.9）。
-  var showsSubtitles: Bool { didSet { defaults.set(showsSubtitles, forKey: "showsSubtitles") } }
-  var modelSpeed: ModelSpeed { didSet { defaults.set(modelSpeed.rawValue, forKey: "modelSpeed") } }
+  /// 字幕（吹き出し）。最初はオン（§3.9）。子ごと（D227）。
+  var showsSubtitles: Bool {
+    get { current.showsSubtitles }
+    set { setSetting(of: currentProfileID) { $0.showsSubtitles = newValue } }
+  }
+  var modelSpeed: ModelSpeed {
+    get { current.modelSpeed }
+    set { setSetting(of: currentProfileID) { $0.modelSpeed = newValue.rawValue } }
+  }
   /// マスを大きくする。
-  var largeGrid: Bool { didSet { defaults.set(largeGrid, forKey: "largeGrid") } }
+  var largeGrid: Bool {
+    get { current.largeGrid }
+    set { setSetting(of: currentProfileID) { $0.largeGrid = newValue } }
+  }
   /// 筆圧を使う（D66。最初はオン）。
-  var usesPressure: Bool { didSet { defaults.set(usesPressure, forKey: "usesPressure") } }
+  var usesPressure: Bool {
+    get { current.usesPressure }
+    set { setSetting(of: currentProfileID) { $0.usesPressure = newValue } }
+  }
 
   // MARK: - iCloud の同期（D63）
 
@@ -295,7 +368,9 @@ final class ProgressStore {
     }
     placeholderID = nil
     // 保存できなかったら、最初の子のまま残す（次の書き込みを「消えた」と見なさない。D197）。
-    guard records.insert(profile) else {
+    let filled = filledForFirstSave(profile)
+    profiles.update(filled)
+    guard records.insert(filled) else {
       placeholderID = id
       return
     }
@@ -334,7 +409,8 @@ final class ProgressStore {
   private var childOnboardingLeft: Set<UUID> = []
   /// 子が選んだ主人公（D8・D39。あとで変えられる）。
   var mainCharacter: MainCharacter {
-    didSet { defaults.set(mainCharacter.rawValue, forKey: Self.mainCharacterKey) }
+    get { current.mainCharacter }
+    set { setSetting(of: currentProfileID) { $0.mainCharacter = newValue.rawValue } }
   }
 
   /// いまの子が1字でも1語でも練習したことがある（「記録だけリセット」のあとは、まだ）。
@@ -445,7 +521,6 @@ final class ProgressStore {
   func reloadFromStore() {
     // 保存先を開き直している間は、0人に見えても消えたと決めない（D197）。
     guard records.canRead else { return }
-    wishes = records.loadWishes()
     let loaded = records.loadProfiles()
     switch ProfileVanish.reloadAction(
       placeholderID: placeholderID, currentID: currentProfileID, loadedIDs: loaded.map(\.id))
@@ -531,7 +606,9 @@ final class ProgressStore {
       applyLoaded(loaded)
       return
     }
-    let fresh = Profile(name: "", face: Self.faces[0])
+    // 消えたあとの新しい子は、前の iPad の値ではなく、最初の値で始める（D227）。
+    let fresh = Profile(
+      name: "", face: Self.faces[0], settings: ChildSettings.defaults.asSettings)
     placeholderID = fresh.id
     profiles = ProfileList(profiles: [fresh])
     currentProfileID = fresh.id
@@ -540,7 +617,6 @@ final class ProgressStore {
     placed = []
     moves = []
     stickerEvents = []
-    wishes = []
     childOnboardingLeft = []
   }
 
@@ -617,8 +693,7 @@ final class ProgressStore {
       }
     #endif
     adultOnboardingDone = defaults.bool(forKey: Self.adultOnboardingDoneKey)
-    mainCharacter =
-      defaults.string(forKey: Self.mainCharacterKey).flatMap(MainCharacter.init(rawValue:)) ?? .ton
+    legacySettings = Self.readLegacy(defaults)
     #if DEBUG
       // 確かめ用の起動の引数 `-penColor red` で、色を決めておく。
       if let key = defaults.string(forKey: "penColor"), let color = PenColor(rawValue: key),
@@ -636,19 +711,11 @@ final class ProgressStore {
     placed = records.loadPlaced(profile: current)
     moves = records.loadMoves(profile: current)
     stickerEvents = records.loadStickerEvents(profile: current)
-    wishes = records.loadWishes()
     confirmsProfileSwitch = defaults.bool(forKey: "confirmsProfileSwitch")
     voiceVolume = defaults.object(forKey: "voiceVolume") as? Double ?? 1.0
     bgmVolume = defaults.object(forKey: "bgmVolume") as? Double ?? 0.5
     effectVolume = defaults.object(forKey: "effectVolume") as? Double ?? 0.7
     quietMode = defaults.bool(forKey: "quietMode")
-    showsSubtitles = defaults.object(forKey: "showsSubtitles") as? Bool ?? true
-    modelSpeed =
-      defaults.string(forKey: "modelSpeed").flatMap(ModelSpeed.init(rawValue:)) ?? .normal
-    largeGrid = defaults.bool(forKey: "largeGrid")
-    usesPressure = defaults.object(forKey: "usesPressure") as? Bool ?? true
-    preset = defaults.string(forKey: "preset").flatMap(JudgePreset.init(rawValue:)) ?? .hajimete
-    showsEndingHints = defaults.object(forKey: "showsEndingHints") as? Bool ?? true
     requiresDeviceAuth = defaults.bool(forKey: "requiresDeviceAuth")
     records.onSyncEvent = { [weak self] in self?.handle($0) }
   }
@@ -660,38 +727,6 @@ final class ProgressStore {
     #endif
     let sync = UserDefaults.standard.object(forKey: syncKey) as? Bool ?? true
     return RecordStore(cloudSync: sync, defaults: .standard)
-  }
-
-  /// 鍵のかかったもので「おねがい」を押した（D160）。記録するだけで、購入は開かない。
-  func makeWish(item: String, date: Date = Date()) {
-    let gate = writeGate(for: currentProfileID)
-    guard gate != .drop else { return }
-    let wish = Wish(profileID: currentProfileID, item: item, date: date)
-    wishes.append(wish)
-    guard gate == .write else { return }
-    records.append(wish)
-    lastSaved = records.lastSaved
-  }
-
-  /// この子が、きょう、そのことで おねがいを押したか（ことばの鍵は、1日に1回まで。D223）。
-  func hasWishedToday(item: String, now: Date = Date(), calendar: Calendar = .current) -> Bool {
-    wishes.contains {
-      $0.profileID == currentProfileID && $0.item == item
-        && calendar.isDate($0.date, inSameDayAs: now)
-    }
-  }
-
-  /// 保護者用の画面に出す おねがい（買ったものは除く。最新の日だけ。D54・D160）。
-  func wishNotices(isOwned: (String) -> Bool) -> [WishNotice] {
-    WishNotice.notices(
-      from: wishes.filter { wish in profiles.profile(wish.profileID) != nil }, isOwned: isOwned)
-  }
-
-  /// 保護者が「確認した」を押した。そのお知らせを消す（D160）。
-  func dismissWishes(profile: UUID, item: String) {
-    wishes.removeAll { $0.profileID == profile && $0.item == item }
-    records.deleteWishes(profile: profile, item: item)
-    lastSaved = records.lastSaved
   }
 
   func record(_ record: CharacterRecord) {
@@ -831,6 +866,12 @@ final class ProgressStore {
 
   // MARK: - 子どもたち
 
+  /// その子の学習記録。使っている子は、いまの記録そのもの。ほかの子は保存先から読む
+  /// （保護者用の画面で、ほかの子を見るとき。使っている子は変えない。D227）。
+  func log(for id: UUID) -> LearningLog {
+    id == currentProfileID ? log : records.loadLog(profile: id)
+  }
+
   /// 使う子を切り替え、その子の記録とまちを読む。
   func switchProfile(to id: UUID) {
     guard profiles.profile(id) != nil else { return }
@@ -844,6 +885,9 @@ final class ProgressStore {
 
   @discardableResult
   func addProfile(_ profile: Profile) -> Bool {
+    // 新しい子は、最初の値を全部持って始める。この iPad の前の値は、前からいる子のものだけ（D227）。
+    var profile = profile
+    if profile.settings.isEmpty { profile.settings = ChildSettings.defaults.asSettings }
     guard profiles.add(profile) else { return false }
     materializePlaceholder()
     records.insert(profile)
@@ -868,9 +912,19 @@ final class ProgressStore {
     updateProfile(current)
   }
 
+  /// 子の名前・顔・ペンの色などを直す。練習の設定（D227）は、ここでは変えない
+  /// （古い写しで上書きしないよう、いまの設定を残す）。設定は `setSetting` で変える。
   func updateProfile(_ profile: Profile) {
     // 捨てた最初の子（本物に入れ替わったあと）を、保存し直さない（D194）。
-    guard profiles.profile(profile.id) != nil else { return }
+    guard let existing = profiles.profile(profile.id) else { return }
+    var profile = profile
+    profile.settings = existing.settings
+    persist(profile)
+  }
+
+  /// 子の行を直す（または最初の子を保存する）。
+  /// `settingsPatch` があるときは、設定の列だけ、その項目を書く（名前などは書かない）。なければ、設定の列には触らない。
+  private func persist(_ profile: Profile, settingsPatch: ChildSettings? = nil) {
     // 消えた子の切り替えを待つあいだは、画面の中だけ直す（D197）。
     guard !vanishPending else {
       profiles.update(profile)
@@ -878,6 +932,7 @@ final class ProgressStore {
     }
     if placeholderID == profile.id {
       // 最初の子を、はっきり作る（D194）。
+      let profile = filledForFirstSave(profile)
       profiles.update(profile)
       placeholderID = nil
       if records.insert(profile) {
@@ -887,7 +942,10 @@ final class ProgressStore {
       }
     } else {
       // 直すだけ。行が消えていたら足さない（前の子の名前を、次の iCloud に上げない。D197）。
-      switch records.update(profile) {
+      let outcome =
+        settingsPatch.map { records.updateSettings(profile: profile.id, patch: $0) }
+        ?? records.update(profile)
+      switch outcome {
       case .updated, .inserted:
         break
       case .unreadable:
@@ -896,6 +954,11 @@ final class ProgressStore {
         return
       case .missing:
         if canJudgeVanish {
+          // 使っている子の行が消えたときだけ、消えた子の扱いにする。ほかの子は、読み直す。
+          guard profile.id == currentProfileID else {
+            reloadFromStore()
+            return
+          }
           profileVanished()
           // 切り替えを待つなら、画面の中だけ直す（ペンの色を選べるように）。
           if vanishPending { profiles.update(profile) }
@@ -914,7 +977,6 @@ final class ProgressStore {
   func deleteProfile(_ id: UUID) {
     guard profiles.remove(id) else { return }
     records.deleteProfile(id)
-    wishes.removeAll { $0.profileID == id }
     if id == currentProfileID, let first = profiles.profiles.first { switchProfile(to: first.id) }
     lastSaved = records.lastSaved
   }

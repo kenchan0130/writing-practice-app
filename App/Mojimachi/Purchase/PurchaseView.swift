@@ -5,13 +5,26 @@ import SwiftUI
 /// 保護者用の画面の「購入」（D95・§5.3・D217）。子どもの画面には価格や購入を出さない（D3）。
 /// 文字ごとに1行。「すべての文字」は上に少し大きく置く。
 struct PurchaseView: View {
+  /// 子どもが鍵のカードから「おとなのひとへ」を押して来たとき、開こうとしたもの（D228）。
+  /// あれば、上にひとことを出して、その商品を目立たせる。
+  var intent: LockTarget?
   private let purchases = PurchaseStore.shared
   private let store = ProgressStore.shared
 
   private var entitlements: Entitlements { purchases.entitlements }
 
+  /// まだ鍵のかかっているときだけ、知らせて目立たせる（買ったら消える）。
+  private var activeIntent: LockTarget? {
+    guard let intent else { return nil }
+    switch intent {
+    case .script(let script): return entitlements.isUnlocked(script) ? nil : intent
+    case .hiraganaWords: return entitlements.hiraganaWordsOpen ? nil : intent
+    }
+  }
+
   var body: some View {
     Form {
+      intentSection
       headlineSection
       allSection
       Section {
@@ -52,13 +65,35 @@ struct PurchaseView: View {
   /// 10語きざみで、切り捨てる（「約」と言って、ふやしすぎない）。
   static func roundedDown(_ count: Int) -> Int { count / 10 * 10 }
 
+  /// 子どもが開こうとしたものを知らせる（D228）。子どもの名前は出さず「お子さま」と言う。
+  @ViewBuilder
+  private var intentSection: some View {
+    if let activeIntent {
+      Section {
+        Label(
+          String(localized: "お子さまが\(activeIntent.wishTitle)を開こうとしました"),
+          systemImage: "lock.open.fill"
+        )
+        .font(.headline)
+        .foregroundStyle(Theme.accent)
+        .accessibilityIdentifier("purchaseIntent")
+      }
+    }
+  }
+
+  /// 目立たせる行の背景（D228）。
+  private static let highlight = Theme.accent.opacity(0.18)
+
   /// 商品の上の ひとこと。どれを買っても、ひらがなの ことばと しりとりが ひらく（D223）。
+  /// ひらがなの ことばの鍵から来たときは、これを目立たせる（D228）。
   private var headlineSection: some View {
-    Section {
+    let highlighted = activeIntent == .hiraganaWords
+    return Section {
       Text("どれを買っても、ひらがなの ことば 約\(Self.lockedHiraganaWordCount)語と しりとりが ひらきます")
         .font(.headline)
-        .accessibilityIdentifier("purchaseHeadline")
+        .accessibilityIdentifier(highlighted ? "purchaseHighlight" : "purchaseHeadline")
     }
+    .listRowBackground(highlighted ? Self.highlight : nil)
   }
 
   // MARK: - すべての文字
@@ -126,6 +161,7 @@ struct PurchaseView: View {
   private func row(_ script: Script) -> some View {
     let owned = entitlements.isUnlocked(script)
     let pack: ProductID? = entitlements.offers.first { $0.script == script }
+    let highlighted = activeIntent == .script(script)
     HStack(spacing: 12) {
       VStack(alignment: .leading, spacing: 3) {
         Text(Self.name(script)).font(.headline)
@@ -153,6 +189,8 @@ struct PurchaseView: View {
     }
     .padding(.vertical, 2)
     .accessibilityElement(children: .combine)
+    .accessibilityIdentifier(highlighted ? "purchaseHighlight" : "")
+    .listRowBackground(highlighted ? Self.highlight : nil)
   }
 
   /// おためしの字を「ニ・ト・ロ・コ・ハ」の形で。ことばは、そのことばが入るまで出さない（D72・D193）。
