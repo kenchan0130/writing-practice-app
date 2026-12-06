@@ -77,6 +77,17 @@ let distortions: [Distortion] = [
     phased: { Judge.jittered($0, amplitude: 50, phase: $1) },
     apply: { $0 }
   ),
+  Distortion(
+    name: "ぶれ（50）＋1画を100ずらす", shouldPassUpTo: .hajimete, shouldFailFrom: nil,
+    needsMultipleStrokes: true,
+    phased: { lines, phase in
+      var out = Judge.jittered(lines, amplitude: 50, phase: phase)
+      let i = longestIndex(out)
+      out[i] = out[i].map { Point($0.x + 100, $0.y) }
+      return out
+    },
+    apply: { $0 }
+  ),
   Distortion(name: "字全体が10度かたむく", shouldPassUpTo: .hajimete, shouldFailFrom: nil) {
     rotate($0, degrees: 10)
   },

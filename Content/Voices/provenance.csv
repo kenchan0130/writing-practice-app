@@ -1212,3 +1212,9 @@ voice_word_doonatsu.caf,ドーナツ,,猫使ビィ,59（おちつき）,0.26.2,2
 voice_zukan_doonatsu.caf,ドーナツは まんなかに あなが あるよ,,猫使ビィ,59（おちつき）,0.26.2,2026-11-28
 voice_word_chokoreeto.caf,チョコレート,,猫使ビィ,59（おちつき）,0.26.2,2026-11-28
 voice_zukan_chokoreeto.caf,チョコレートは カカオから つくるよ,,猫使ビィ,59（おちつき）,0.26.2,2026-11-28
+voice_line_jibunde_intro.caf,はなまるまで あと ひとつ！,,猫使ビィ,58（ノーマル）,0.26.2,2026-12-06
+voice_line_jibunde_pass.caf,かきじゅん ばっちり！,,猫使ビィ,58（ノーマル）,0.26.2,2026-12-06
+voice_line_jibunde_shape.caf,じゅんばん あってるよ！ ここを もういちど みてみよう,,猫使ビィ,58（ノーマル）,0.26.2,2026-12-06
+voice_line_jibunde_order.caf,かたちは いいね！ こっちを さきに かいてみよう,,猫使ビィ,58（ノーマル）,0.26.2,2026-12-06
+voice_line_jibunde_direction.caf,かたちは いいね！ こっちむきに かいてみよう,,猫使ビィ,58（ノーマル）,0.26.2,2026-12-06
+voice_line_jibunde_exit.caf,ここまで できたね！ はなまるは また こんど,,猫使ビィ,58（ノーマル）,0.26.2,2026-12-06

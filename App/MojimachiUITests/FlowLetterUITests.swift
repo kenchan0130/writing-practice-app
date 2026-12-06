@@ -78,4 +78,34 @@ final class FlowLetterUITests: MojimachiUITestCase {
     XCTAssertTrue(notice.waitForExistence(timeout: 5), "何も書いていないのに、何も言わない")
     XCTAssertTrue(done.exists, "できた！ が消えた")
   }
+
+  /// 書く画面の4つの石が、いまの段階に合っている（D232）。
+  @MainActor func testStepPathMatchesStep() {
+    app.terminate()
+    app.launchArguments += ["-screen", "letter", "-mapChar", "あ", "-simulateUntil", "usuku"]
+    app.launch()
+    func stone(_ index: Int) -> XCUIElement {
+      app.descendants(matching: .any)["stone\(index)"].firstMatch
+    }
+    XCTAssertTrue(stone(2).waitForExistence(timeout: 15), "石が出ない")
+    XCTAssertEqual(stone(0).value as? String, "おわった")
+    XCTAssertEqual(stone(1).value as? String, "おわった")
+    XCTAssertEqual(stone(2).value as? String, "いま")
+    XCTAssertEqual(stone(3).value as? String, "まだ")
+    XCTAssertEqual(
+      app.descendants(matching: .any)["goalFlower"].firstMatch.value as? String, "まだ")
+  }
+
+  /// はなまるをもらうと、石が全部おわって、花がさく。星の点数は出さない（D232）。
+  @MainActor func testHanamaruBloomsTheFlowerWithoutStars() {
+    app.terminate()
+    app.launchArguments += ["-screen", "letter", "-mapChar", "あ", "-simulateWriting", "YES"]
+    app.launch()
+    XCTAssertTrue(button("つぎの もじ").waitForExistence(timeout: 15), "つぎの もじ が出ない")
+    let flower = app.descendants(matching: .any)["goalFlower"].firstMatch
+    XCTAssertEqual(flower.value as? String, "さいた")
+    XCTAssertEqual(
+      app.descendants(matching: .any)["stone3"].firstMatch.value as? String, "おわった")
+    XCTAssertEqual(app.images.matching(NSPredicate(format: "label BEGINSWITH 'star'")).count, 0)
+  }
 }

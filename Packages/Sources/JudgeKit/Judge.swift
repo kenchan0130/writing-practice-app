@@ -25,11 +25,13 @@ public struct JudgeConfig: Sendable, Hashable, Codable {
   public var allowsSplitAndJoin: Bool
   /// 字全体が斜めに傾いても許す角度（度）。0 なら傾きは許さない（D192）。
   public var rotationTolerance: Double
+  /// 長い画の書き始め・書き終わりのずれは、`maxDeviation` のこの倍まで許す（D192・D232）。
+  public var endpointFactor: Double
 
   public init(
     shapeTolerance: Double, maxDeviation: Double? = nil, checksOrder: Bool = true,
     checksDirection: Bool = true, checksMirror: Bool = true, allowsSplitAndJoin: Bool = true,
-    rotationTolerance: Double = 0
+    rotationTolerance: Double = 0, endpointFactor: Double = 1.5
   ) {
     self.shapeTolerance = shapeTolerance
     self.maxDeviation = maxDeviation ?? shapeTolerance * 1.7
@@ -38,35 +40,33 @@ public struct JudgeConfig: Sendable, Hashable, Codable {
     self.checksMirror = checksMirror
     self.allowsSplitAndJoin = allowsSplitAndJoin
     self.rotationTolerance = rotationTolerance
+    self.endpointFactor = endpointFactor
   }
 
   /// わざと崩した線（`make judge-report`）で合わせた仮の値。M0 で正解の付いた線（D79・D120）で合わせ直す。
   public static func preset(_ preset: JudgePreset) -> JudgeConfig {
     switch preset {
-    case .hajimete: JudgeConfig(shapeTolerance: 70, maxDeviation: 125, rotationTolerance: 12)
-    case .naretekita: JudgeConfig(shapeTolerance: 55, maxDeviation: 105, rotationTolerance: 6)
+    // D232: はじめて・なれてきた を、ひとつずつゆるくした（はじめて は新しい値、なれてきた は前のはじめての値）。
+    case .hajimete:
+      JudgeConfig(
+        shapeTolerance: 90, maxDeviation: 160, rotationTolerance: 15, endpointFactor: 1.2)
+    case .naretekita:
+      JudgeConfig(
+        shapeTolerance: 70, maxDeviation: 125, rotationTolerance: 12, endpointFactor: 1.2)
     case .shikkari: JudgeConfig(shapeTolerance: 45, maxDeviation: 90, allowsSplitAndJoin: false)
     case .kicchiri: JudgeConfig(shapeTolerance: 35, maxDeviation: 75, allowsSplitAndJoin: false)
     }
   }
-
-  /// 1つ上の設定（はなまるの判定に使う。D107）。いちばん上は自分。
-  public static func stricter(than preset: JudgePreset) -> JudgeConfig {
-    switch preset {
-    case .hajimete: .preset(.naretekita)
-    case .naretekita: .preset(.shikkari)
-    case .shikkari, .kicchiri: .preset(.kicchiri)
-    }
-  }
 }
 
-/// ほめ方の3段階（D107 ⑥）。
+/// ほめ方の3段階（D107 ⑥・D232）。どこまで進めたかを表す（点数ではない）。
+/// なぞる を終えると まる、うすく を終えると にじゅうまる、じぶんで に合格すると はなまる。
 public enum Rating: String, Sendable, Codable {
   /// 合格（または行き止まりにしないための救済。D46）。
   case maru
-  /// 余裕を持って合格。
+  /// うすく まで進めた（④ でうまくいかなかったときも、ここまでは ほめる。D232）。
   case nijumaru
-  /// 1つ上の設定でも合格。
+  /// じぶんで に合格。
   case hanamaru
 }
 
@@ -96,6 +96,8 @@ public struct JudgeResult: Sendable, Hashable {
   public var usedAlternate = false
   /// 書いた画（書いた順）が、お手本のどの画に当たったか（D195）。画数が合ったときだけ入る。
   public var assignment: [Int] = []
+  /// 基準よりずっと余裕を持って合格した（きらきらを足すだけ。評価は変えない。D232）。
+  public var sparkle = false
 }
 
 /// 不合格のとき、子どもに見せる「どの画がちがったか」（D195）。純粋なデータ。
@@ -120,11 +122,16 @@ public struct JudgeFeedback: Sendable, Hashable {
   public var writtenStroke: Int?
   /// 正しい書き方を動かして見せる、お手本の画の番号（0 から）。
   public var modelStroke: Int?
+  /// 先にほめる言葉（「じゅんばん あってるよ！」「かたちは いいね！」）が、事実に合うか（D232）。
+  /// 形のずれ → 書き順・向きは合っている、書き順・向きのちがい → 形は合っている、と言えるときだけ true。
+  /// false のときは、ほめずに中立の言葉にする。
+  public var praiseFits: Bool
 
-  public init(kind: Kind, writtenStroke: Int?, modelStroke: Int?) {
+  public init(kind: Kind, writtenStroke: Int?, modelStroke: Int?, praiseFits: Bool = true) {
     self.kind = kind
     self.writtenStroke = writtenStroke
     self.modelStroke = modelStroke
+    self.praiseFits = praiseFits
   }
 
   /// 結果から、いちばん前の（書き順で最初の）ちがう画を選ぶ。合格のときや理由がないときは nil。
@@ -174,7 +181,24 @@ public struct JudgeFeedback: Sendable, Hashable {
         break
       }
     }
-    guard let best else { return nil }
+    guard var best else { return nil }
+    let hasOrderOrDirection = result.issues.contains {
+      switch $0 {
+      case .order, .direction: true
+      default: false
+      }
+    }
+    let hasShape = result.issues.contains {
+      switch $0 {
+      case .shape, .deviation: true
+      default: false
+      }
+    }
+    switch best.kind {
+    case .shape: best.praiseFits = !hasOrderOrDirection
+    case .order, .direction: best.praiseFits = !hasShape
+    default: break
+    }
     self = best
   }
 }
@@ -326,21 +350,12 @@ public struct Judge: Sendable {
       result.passed = false
     }
     guard result.passed else { return result }
-    var stricterConfig = JudgeConfig.stricter(than: preset)
-    stricterConfig.allowsSplitAndJoin = true
-    let stricter = evaluate(aligned, config: stricterConfig)
     let maxDistance = result.shapeDistances.max() ?? 0
     let maxDeviation = result.maxDistances.max() ?? 0
     let limit = limits(config)
-    let roomy = maxDistance <= limit.shape * 0.7 && maxDeviation <= limit.deviation * 0.7
-    let topTier = maxDistance <= limit.shape * 0.6 && maxDeviation <= limit.deviation * 0.6
-    if stricter.passed, preset != .kicchiri || topTier {
-      result.rating = .hanamaru
-    } else if roomy {
-      result.rating = .nijumaru
-    } else {
-      result.rating = .maru
-    }
+    // 合格なら かならず はなまる（D232）。基準の 0.7 倍以内に収まっていたら、きらきらを足す。
+    result.rating = .hanamaru
+    result.sparkle = maxDistance <= limit.shape * 0.7 && maxDeviation <= limit.deviation * 0.7
     return result
   }
 
@@ -515,7 +530,9 @@ public struct Judge: Sendable {
         issues.append(.shape(model: m, distance: shape.mean))
       } else if shape.max > limit.deviation {
         issues.append(.deviation(model: m, distance: shape.max))
-      } else if let gap = endpointExcess(written[w], model: m, limit: limit.deviation) {
+      } else if let gap = endpointExcess(
+        written[w], model: m, limit: limit.deviation, factor: config.endpointFactor)
+      {
         issues.append(.deviation(model: m, distance: gap))
       }
     }
@@ -527,13 +544,16 @@ public struct Judge: Sendable {
   /// 長い画（150 以上）の書き始め・書き終わりが、お手本から離れすぎていないか（D192）。
   /// お手本が閉じた画（始めと終わりの間が画の大きさの25%未満。o や 0 など）は、書いた画も閉じていればよい。
   /// 閉じていない画は、始めの点と終わりの点の、離れが大きいほうで見る。離れすぎなら、その距離を返す。
-  private func endpointExcess(_ line: Polyline, model index: Int, limit: Double) -> Double? {
+  private func endpointExcess(_ line: Polyline, model index: Int, limit: Double, factor: Double)
+    -> Double?
+  {
     let raw = modelRaw[index]
     guard Geometry.length(of: raw) >= 150, let m0 = model[index].first, let m1 = model[index].last,
       let w0 = line.first, let w1 = line.last, let b = Geometry.bounds(of: [raw])
     else { return nil }
     let size = max(b.max.x - b.min.x, b.max.y - b.min.y)
-    let allowed = limit * 1.5
+    // はじめて・なれてきた は、書き始め・終わりのずれを少しきびしく見る（D232）。
+    let allowed = limit * factor
     if m0.distance(to: m1) < size * 0.25 {
       let gap = w0.distance(to: w1)
       return gap > allowed ? gap : nil

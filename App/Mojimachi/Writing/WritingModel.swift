@@ -70,6 +70,8 @@ final class WritingModel {
   private(set) var wrongFeedback: JudgeFeedback?
   /// 「できた！」を押したときの、やさしいひとこと（何も書いていない・形だけのずれ。D231）。次に書き始めるまで出す。
   private(set) var notice: String?
+  /// はなまるのとき、余裕のある書きぶりだったら、きらきらを足す（評価は変えない。D232）。
+  private(set) var sparkle = false
   /// 「まず かいてみよう」を言うたびに増える（キャラクターが小さく跳ねる合図。D231）。
   private(set) var nudges = 0
   /// すうじ あそび（D45・D67・D199）: 数字を書けたとき、ごほうびに見せるりんごの数。ごほうびで見せる。0 なら何も出さない。
@@ -101,6 +103,12 @@ final class WritingModel {
   /// 字の声（字を言う・止める）。確かめるために差し替えられる（D209）。
   var speakLetter: (String) -> Void = { VoicePlayer.shared.speak($0) }
   var stopVoice: () -> Void = { VoicePlayer.shared.stop() }
+  /// 決まった文を言う。画面を出るとき止められるよう、言った文を覚える（D232）。
+  private func speakLine(_ line: VoiceLine) {
+    spokenTexts.insert(line.text)
+    VoicePlayer.shared.speak(line)
+  }
+
   /// 画面を出るとき: この画面が言った声だけを止める（次の画面の声を切らない）。
   var stopOwnVoice: (Set<String>) -> Void = { VoicePlayer.shared.stop(ifSpeaking: $0) }
   /// この画面が言った文。
@@ -221,6 +229,37 @@ final class WritingModel {
     return AbcTable.guideLines
   }
 
+  /// はなまるをもらった字の ID の集まり（行の表・地図の印に使う。D232）。
+  var hanamaruIDs: Set<String> { store.mastered }
+
+  func hasHanamaru(_ char: Character, in ids: Set<String>) -> Bool {
+    KanaTable.characterID(char, script: script).map(ids.contains) ?? false
+  }
+
+  /// 4つの石（みる → なぞる → うすく → じぶんで。D232）。いま立っている石の番号。終わったら nil。
+  var currentStone: Int? {
+    if finishedRating != nil { return nil }
+    switch step {
+    case .miru: return 0
+    case .nazoru: return 1
+    case .usuku: return 2
+    case .jibunde: return 3
+    case nil: return nil
+    }
+  }
+
+  /// 終えた石の数（左から数える）。はなまる = 4、にじゅうまるで終えた = 3、なぞって終えた = 2。
+  var completedStones: Int {
+    if let rating = finishedRating {
+      switch rating {
+      case .hanamaru: return 4
+      case .nijumaru: return 3
+      case .maru: return 2
+      }
+    }
+    return currentStone ?? 0
+  }
+
   /// 前後の字（パネルの矢印に使う。1つしかなければ nil）。
   var hasNeighbors: Bool { sequence.count > 1 }
 
@@ -235,31 +274,46 @@ final class WritingModel {
 
   /// パネルのキャラクターが言う短いひとこと（D150）。
   var guidance: String {
-    if rescued { return "つぎは いっしょに かこうね" }
+    if rescued {
+      // ④ をやり直しても合格できず、にじゅうまるで終えた（D232）。
+      return finishedRating == .nijumaru ? VoiceLine.jibundeExit.text : "つぎは いっしょに かこうね"
+    }
     if let feedback = wrongFeedback, finishedRating == nil {
-      return Self.message(for: feedback.kind)
+      return Self.message(for: feedback)
     }
     if let notice, finishedRating == nil { return notice }
     if finishedRating != nil {
       // 終わり方のヒントも、キャラクターの吹き出しに入れる（言葉は1か所。D218）。
-      return endingHint?.message ?? "じょうずに かけたね！"
+      let praise = VoiceLine.jibundePass.text
+      return endingHint.map { "\(praise)\n\($0.message)" } ?? praise
     }
     if hintStroke != nil { return "ここから かいてみよう" }
     switch step {
     case .miru: return "よく みてね"
     case .nazoru: return "ここから かいてみよう"
     case .usuku: return "おもいだして かいてみよう"
-    case .jibunde: return "じぶんで かいてみよう"
+    case .jibunde: return VoiceLine.jibundeIntro.text
     case nil: return "たのしく かこうね！"
     }
   }
 
+  /// 言う声。ほめ言葉が事実に合わないときは、中立の言葉（D232）。
+  static func voiceLine(for feedback: JudgeFeedback) -> VoiceLine {
+    guard feedback.praiseFits else { return .zukanHint }
+    return switch feedback.kind {
+    case .shape: .jibundeShape
+    case .order: .jibundeOrder
+    case .direction: .jibundeDirection
+    default: .zukanHint
+    }
+  }
+
   /// まちがいを見せるときの、やさしいひとこと（D195。バツや「まちがい」は使わない）。
-  static func message(for kind: JudgeFeedback.Kind) -> String {
-    switch kind {
-    case .order: "こっちを さきに かいてみよう"
-    case .direction: "こっちむきに かいてみよう"
-    case .shape: "ここを みてみよう"
+  /// ほめ言葉が事実に合わないときは、ほめない言葉にする（D232）。
+  static func message(for feedback: JudgeFeedback) -> String {
+    switch feedback.kind {
+    case .order, .direction, .shape:
+      voiceLine(for: feedback).text
     case .missingStroke: "つぎは ここを かいてみよう"
     case .extraStroke: "ここは いらないかも"
     case .mirrored: "むきを みてみよう"
@@ -402,6 +456,7 @@ final class WritingModel {
     pendingPieces = 0
     clearFeedback()
     rescued = false
+    sparkle = false
     highlightsDone = false
     guard let character else {
       flow = nil
@@ -470,12 +525,16 @@ final class WritingModel {
     else { return }
     wrongFeedback = feedback
     if let modelStroke = feedback.modelStroke, character.strokes.indices.contains(modelStroke) {
-      startReplay(stroke: modelStroke, delay: 0.8, line: .zukanHint)
+      startReplay(stroke: modelStroke, delay: 0.8, line: Self.voiceLine(for: feedback))
     }
   }
 
   /// 流れからの指示を画面に映す。
   private func apply(_ effects: [PracticeEffect]) {
+    // この回で流れが終わるか（終わるときは、やり直しの見せ方・声・記録を出さない。D232）。
+    let finishing = effects.contains {
+      if case .finished = $0 { true } else { false }
+    }
     for effect in effects {
       switch effect {
       case .keepStroke:
@@ -511,11 +570,17 @@ final class WritingModel {
         writtenLines = []
         hintStroke = nil
         if step == .miru { startAnimation() }
+        // ④ に入ったとき、あと ひとつで はなまると伝える（D232）。
+        if step == .jibunde, !isOnboarding { speakLine(.jibundeIntro) }
       case .showResult(let result):
         self.result = result
-        if !result.passed { showFeedback(for: result) }
-        if !result.passed { showFallbackNotice(for: result) }
-        if !result.passed { record(stage: .jibunde, passed: false, issues: result.issues) }
+        // 流れが終わる回（にじゅうまるで終える）は、「もういちど みてみよう」の声とお手本を出さず、
+        // 学習記録も `.finished` の救済の1行だけにする（D232）。
+        if !result.passed, !finishing {
+          showFeedback(for: result)
+          showFallbackNotice(for: result)
+          record(stage: .jibunde, passed: false, issues: result.issues)
+        }
       case .nothingWritten:
         // まだ何も書いていない。ことばだけでやさしく伝える（声のファイルは増やさない。D231）。
         notice = "まず ここに かいてみよう"
@@ -526,6 +591,14 @@ final class WritingModel {
         // 書けなかった字は、ほめる演出を出さない。いっしょに書こうと伝えて、先へ進む（D191）。
         showsCelebration = !rescued
         if !rescued { SoundPlayer.shared.play(.praise) }
+        sparkle = !rescued && (result?.sparkle ?? false)
+        if !rescued, step == .jibunde { speakLine(.jibundePass) }
+        if rescued, rating == .nijumaru {
+          // 流れが終わるので、動いているお手本や予約を止める。紙に小さな にじゅうまるを出す（D232）。
+          clearFeedback()
+          SoundPlayer.shared.play(.appear)
+          speakLine(.jibundeExit)
+        }
         if !rescued { showApples() }
         if let stage = step.flatMap(Self.recordStage) {
           record(stage: stage, passed: !rescued, rescued: rescued, issues: result?.issues ?? [])

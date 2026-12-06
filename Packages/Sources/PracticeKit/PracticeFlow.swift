@@ -70,6 +70,8 @@ public struct PracticeFlow: Sendable {
   private let judge: Judge
   private var sameStrokeMisses = 0
   private var jibundeFailures = 0
+  /// ④ から ③ に戻ったことがあるか（戻るのは1度だけ。D232）。
+  private var returnedToUsuku = false
   /// 途中でペンを離した線（続きから書くための記録。②③。D191）。
   private var trace = StrokeTrace()
   /// なぞる で同じ画を続けてまちがえてよい回数。これだけまちがえたら、先に進める（D46・D191）。
@@ -181,8 +183,15 @@ public struct PracticeFlow: Sendable {
     }
     jibundeFailures += 1
     if jibundeFailures >= jibundeRetryLimit {
-      // ④ で続けてうまくいかなければ ③ に戻る（D47・D76）。
       jibundeFailures = 0
+      if returnedToUsuku {
+        // ③ に戻ったあとも続けてうまくいかなかったら、行き止まりを作らず、にじゅうまるで終える（D232）。
+        markedDifficult = true
+        finished = true
+        return [.showResult(result), .finished(rating: .nijumaru, rescued: true)]
+      }
+      // ④ で続けてうまくいかなければ、1度だけ ③ に戻る（D47・D76・D232）。
+      returnedToUsuku = true
       return [.showResult(result)] + move(to: .usuku)
     }
     strokes = []

@@ -186,6 +186,29 @@ struct PracticeFlowTests {
     #expect(!flow.finished)
   }
 
+  @Test("じぶんで が2回×2セットだめなら、にじゅうまるで終える（③ に戻るのは1度だけ。D232）")
+  func exitAfterSecondRound() throws {
+    let data = try Self.character("く")
+    var flow = PracticeFlow(character: data, preset: .hajimete, mastered: true)
+    for round in 1...2 {
+      // 慣れた字は ③ から始まる。③ を書いて ④ に進む（2回目は、戻ってきた ③）。
+      #expect(flow.step == .usuku)
+      _ = flow.handle(.strokeEnded(Self.model(data)[0]))
+      #expect(flow.step == .jibunde)
+      _ = flow.handle(.strokeEnded(Self.scribble))
+      _ = flow.handle(.doneWriting)
+      _ = flow.handle(.strokeEnded(Self.scribble))
+      let effects = flow.handle(.doneWriting)
+      if round == 1 {
+        #expect(effects.last == .stepChanged(.usuku))
+      } else {
+        #expect(effects.last == .finished(rating: .nijumaru, rescued: true))
+      }
+    }
+    #expect(flow.finished)
+    #expect(flow.markedDifficult)
+  }
+
   @Test("しっかり では じぶんで を3回まで試せる（D76）")
   func retryLimitByPreset() throws {
     let flow = PracticeFlow(character: try Self.character("く"), preset: .shikkari)

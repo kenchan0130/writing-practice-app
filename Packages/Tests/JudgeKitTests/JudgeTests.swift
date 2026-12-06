@@ -251,6 +251,30 @@ struct JudgeFeedbackTests {
     #expect(f?.modelStroke == 0)
   }
 
+  private func failed(_ issues: [JudgeIssue]) -> JudgeFeedback? {
+    let result = JudgeResult(
+      passed: false, rating: nil, issues: issues, shapeDistances: [], assignment: [0, 1, 2])
+    return JudgeFeedback(result: result, writtenCount: 3, modelCount: 3)
+  }
+
+  @Test("ほめ言葉は事実に合うときだけ（D232）")
+  func praiseMatchesFacts() {
+    // 形だけずれた: 「じゅんばん あってるよ」と言える。
+    #expect(failed([.shape(model: 1, distance: 40)])?.praiseFits == true)
+    // 形のずれと書き順のちがい: 書き順は合っていないので、ほめない。
+    #expect(
+      failed([.order(written: 0, model: 1), .shape(model: 1, distance: 40)])?.praiseFits == false)
+    #expect(failed([.shape(model: 2, distance: 40), .direction(model: 1)])?.praiseFits == false)
+    // 書き順だけ・向きだけ: 「かたちは いいね」と言える。
+    #expect(failed([.order(written: 0, model: 1)])?.praiseFits == true)
+    #expect(failed([.direction(model: 1)])?.praiseFits == true)
+    // 書き順と、別の画のずれ: 形は合っていないので、ほめない。
+    #expect(
+      failed([.order(written: 0, model: 0), .deviation(model: 2, distance: 90)])?.praiseFits
+        == false)
+    #expect(failed([.direction(model: 0), .shape(model: 1, distance: 40)])?.praiseFits == false)
+  }
+
   @Test("画が足りない: 次に書く画を見せる")
   func missing() throws {
     let data = try JudgeTests.character("き")
