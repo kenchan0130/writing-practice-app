@@ -909,6 +909,17 @@
         }
       }
     },
+    "おもちゃばこは からっぽだよ": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The toy box is empty"
+          }
+        }
+      }
+    },
     "お問い合わせのフォームを Safari で開きます。調べるために、アプリの版と iPadOS の版を入れておきます。": {
       "extractionState": "manual",
       "localizations": {
@@ -1461,6 +1472,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clear all"
+          }
+        }
+      }
+    },
+    "ぜんぶ みる": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all"
           }
         }
       }

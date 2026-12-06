@@ -38,7 +38,9 @@ extension TownScene {
 
   private func spot(at point: CGPoint) -> (x: Double, y: Double) {
     let h = max(viewHeight, 1)
-    return (Double((point.x - stickerOriginX) / h), Double(min(max(point.y / h, 0), 1 + cameraBottom / h)))
+    return (
+      Double((point.x - stickerOriginX) / h), Double(min(max(point.y / h, 0), 1 + cameraBottom / h))
+    )
   }
 
   /// 押して貼るときの場所: いま見えている空の、かさならない所（貼ってある数で少しずつ ずらす）。
@@ -89,8 +91,8 @@ extension TownScene {
   }
 
   private func makeSticker(_ sticker: TownSticker, pops: Bool) -> SKSpriteNode {
-    let image = WordArt.image(asset: StickerArt.assetName(sticker.sticker), size: 256)
-    let node = SKSpriteNode(texture: image.map(SKTexture.init(image:)))
+    let node = SKSpriteNode(
+      texture: WordArt.texture(asset: StickerArt.assetName(sticker.sticker), size: 256))
     node.name = Self.prefix + sticker.id.uuidString
     node.size = CGSize(width: stickerSide, height: stickerSide)
     node.position = point(of: sticker)

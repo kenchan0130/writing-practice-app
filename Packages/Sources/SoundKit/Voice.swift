@@ -34,6 +34,10 @@ public enum VoiceLine: String, CaseIterable, Sendable {
   case treatBoxGot
   /// 夜に まちを開いたとき（主人公が眠そうにする。§3.5）。
   case townSleepy
+  /// おもちゃばこの入れ物を はじめて開いたとき（アプリを開いてから1回。D233）。
+  case toyBoxOpen
+  /// 入れ物を開いているあいだに、物をしまったとき（開いているあいだ1回。D233）。
+  case toyBoxPut
 
   /// 「じぶんで」に入ったとき（D232）。
   case jibundeIntro
@@ -74,6 +78,8 @@ public enum VoiceLine: String, CaseIterable, Sendable {
     case .jibundeOrder: "かたちは いいね！ こっちを さきに かいてみよう"
     case .jibundeDirection: "かたちは いいね！ こっちむきに かいてみよう"
     case .jibundeExit: "ここまで できたね！ はなまるは また こんど"
+    case .toyBoxOpen: "おすと おもちゃばこに はいるよ"
+    case .toyBoxPut: "また あそぼうね"
     }
   }
 }

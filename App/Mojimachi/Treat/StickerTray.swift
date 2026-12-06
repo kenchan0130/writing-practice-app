@@ -45,6 +45,21 @@ struct StickerTray: View {
   /// 指が いま ついているか。取り消されたとき（システムの横取りなど）は自動で false に戻るので、引っぱりの表示も消す。
   @GestureState private var touching = false
 
+  /// 同じ絵を1山にまとめたもの（先頭は、いちばん新しい1枚。並びは入ってきた順）。
+  private var piles: [(sticker: OwnedSticker, count: Int)] {
+    var order: [String] = []
+    var first: [String: OwnedSticker] = [:]
+    var counts: [String: Int] = [:]
+    for sticker in stickers {
+      if first[sticker.sticker] == nil {
+        order.append(sticker.sticker)
+        first[sticker.sticker] = sticker
+      }
+      counts[sticker.sticker, default: 0] += 1
+    }
+    return order.compactMap { name in first[name].map { ($0, counts[name] ?? 1) } }
+  }
+
   /// からのときの言葉。持っているかどうかで決める。
   private var emptyMessage: LocalizedStringKey {
     if hasPlaced { return "はった ステッカーを おすと、はがせるよ" }
@@ -64,9 +79,10 @@ struct StickerTray: View {
           .accessibilityIdentifier("stickerTrayEmpty")
       } else {
         ScrollView(.horizontal, showsIndicators: false) {
-          HStack(spacing: 8) {
-            ForEach(Array(stickers.enumerated()), id: \.element.id) { index, sticker in
-              item(sticker, index: index)
+          // 同じ絵は1山にまとめる（数のバッジを付ける）。たくさん持っても重くならないよう、見える分だけ作る（D233）。
+          LazyHStack(spacing: 8) {
+            ForEach(Array(piles.enumerated()), id: \.element.sticker.id) { index, pile in
+              item(pile.sticker, count: pile.count, index: index)
             }
           }
           .padding(.horizontal, 4)
@@ -85,14 +101,30 @@ struct StickerTray: View {
     .accessibilityIdentifier("stickerTray")
   }
 
-  private func item(_ sticker: OwnedSticker, index: Int) -> some View {
+  private func dragging(_ sticker: OwnedSticker) -> Bool { drag?.sticker.id == sticker.id }
+
+  private func item(_ sticker: OwnedSticker, count: Int, index: Int) -> some View {
     Image(StickerArt.assetName(sticker.sticker))
       .resizable()
       .scaledToFit()
       .frame(width: cell - 8, height: cell - 8)
       .frame(width: cell, height: cell)
       .contentShape(.rect)
-      .opacity(drag?.sticker.id == sticker.id ? 0 : 1)
+      // 山を引っぱっているあいだは、1枚ぶん減らして見せる（山ごとは消えない）。
+      .opacity(dragging(sticker) && count <= 1 ? 0 : 1)
+      .overlay(alignment: .topTrailing) {
+        // 山の数（2枚以上のとき）。
+        if count - (dragging(sticker) ? 1 : 0) > 1 {
+          Text(verbatim: "\(count - (dragging(sticker) ? 1 : 0))")
+            .font(.ui(20, bold: true))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 30, minHeight: 30)
+            .background(Theme.accent, in: .capsule)
+            .padding(4)
+            .allowsHitTesting(false)
+        }
+      }
       // 横にすべらせるのと両立するよう、上下に引っぱったときだけ、指についてくる。
       .simultaneousGesture(
         DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))

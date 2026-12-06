@@ -1,5 +1,6 @@
 import ContentModel
 import EntitlementKit
+import SpriteKit
 import UIKit
 
 /// ことばの絵（原作の SVG。D163）。ことばの一覧は WordCatalog。
@@ -240,6 +241,40 @@ enum WordArt {
       let h = s.height * scale
       art.draw(in: CGRect(x: (size - w) / 2, y: (size - h) / 2, width: w, height: h))
     }
+  }
+
+  /// メモリが足りなくなったら、テクスチャの入れ物を空にする（必要になれば また作る）。
+  @MainActor private static let memoryObserver: NSObjectProtocol = NotificationCenter.default
+    .addObserver(
+      forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+    ) { _ in
+      MainActor.assumeIsolated {
+        wordTextures = [:]
+        assetTextures = [:]
+      }
+    }
+
+  @MainActor private static var wordTextures: [String: SKTexture] = [:]
+  @MainActor private static var assetTextures: [String: SKTexture] = [:]
+
+  /// まち・いえの絵（SpriteKit）に使う、ことばの絵のテクスチャ（320 四方）。ことばごとに1つ作って使い回す（D233）。
+  @MainActor static func texture(word: String) -> SKTexture {
+    _ = memoryObserver
+    if let cached = wordTextures[word] { return cached }
+    let texture = SKTexture(image: image(word: word, size: 320))
+    wordTextures[word] = texture
+    return texture
+  }
+
+  /// 絵のアセット（ステッカーなど）のテクスチャ。名前と大きさごとに1つ作って使い回す。無ければ nil。
+  @MainActor static func texture(asset: String, size: CGFloat) -> SKTexture? {
+    _ = memoryObserver
+    let key = "\(asset)@\(Int(size))"
+    if let cached = assetTextures[key] { return cached }
+    guard let picture = image(asset: asset, size: size) else { return nil }
+    let texture = SKTexture(image: picture)
+    assetTextures[key] = texture
+    return texture
   }
 
   @MainActor private static var contentFrames: [String: CGRect] = [:]

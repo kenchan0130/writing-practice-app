@@ -22,6 +22,8 @@ struct TownView: View {
   /// ステッカーを貼る・はがす あいだ（§3.3・D54）。下の列が、ステッカーの入れ物になる。
   @State private var stickerMode: Bool
   @State private var drag: StickerDrag?
+  /// おもちゃばこの入れ物を開いているあいだ（D233）。出ている物は止まって ゆれ、押すと しまえる。
+  @State private var toyMode = false
   /// まちの絵の場所（`StickerTray.space` の座標）。
   @State private var sceneFrame: CGRect = .zero
   @State private var tilt = TiltSensor()
@@ -77,8 +79,20 @@ struct TownView: View {
     scene.view?.window?.windowScene?.effectiveGeometry.interfaceOrientation ?? .portrait
   }
 
-  /// まちの おもちゃばこに、物が入っているか（入りきらない物があるときだけ、おもちゃばこを出す）。
-  private var hasBoxed: Bool { !store.board.boxed(ShelfGroup.town).isEmpty }
+  /// 入れ物（おもちゃばこ）を開く。出ている物が止まって ゆれる（D233）。
+  private func openToyBox() {
+    guard !toyMode else { return }
+    toyMode = true
+    scene.setToyMode(true)
+    ToyBoxVoice.sayOpen()
+  }
+
+  /// 入れ物を閉じる。物が動き出す（まちを作り直すのは、このとき1回だけ）。
+  private func closeToyBox() {
+    guard toyMode else { return }
+    toyMode = false
+    scene.setToyMode(false)
+  }
 
   /// 空のことばを書いた記録（まちの空が しばらく変わる。D172）。
   private var skyRecords: [SkyRecord] {
@@ -123,7 +137,9 @@ struct TownView: View {
     GeometryReader { proxy in
       ZStack(alignment: .bottom) {
         sceneView(size: proxy.size)
-        if !hasScrolled, !stickerMode, scene.worldWidth > proxy.size.width * scene.zoom * 1.05 {
+        if !hasScrolled, !stickerMode, !toyMode,
+          scene.worldWidth > proxy.size.width * scene.zoom * 1.05
+        {
           ScrollHint()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
             .padding(.trailing, 20)
@@ -135,16 +151,47 @@ struct TownView: View {
           .padding(.bottom, max(proxy.safeAreaInsets.bottom, 12) + 12)
       }
       .animation(Motion.gentle, value: stickerMode)
+      .animation(Motion.gentle, value: toyMode)
       .animation(Motion.gentle, value: hasScrolled)
     }
     .ignoresSafeArea()
     .coordinateSpace(.named(StickerTray.space))
     .overlay { StickerGhost(drag: drag) }
+    #if DEBUG
+      .overlay(alignment: .topLeading) { debugCounts }
+    #endif
   }
+
+  /// 描くときの確かめ用の表示（DEBUG だけ。`-townStats YES` で、こま数・ノード数・描く回数を出す）。
+  private static var debugOptions: SpriteView.DebugOptions {
+    #if DEBUG
+      if UserDefaults.standard.bool(forKey: "townStats") {
+        return [.showsFPS, .showsNodeCount, .showsDrawCount]
+      }
+    #endif
+    return []
+  }
+
+  #if DEBUG
+    /// UI テスト用の、見えない要素。まちに出ている物の数と、貼ってあるステッカーの数。
+    private var debugCounts: some View {
+      VStack(spacing: 0) {
+        Color.clear.frame(width: 1, height: 1)
+          .accessibilityElement()
+          .accessibilityIdentifier("townThingCount")
+          .accessibilityValue(Text(verbatim: "\(store.board.shownCount(ShelfGroup.town))"))
+        Color.clear.frame(width: 1, height: 1)
+          .accessibilityElement()
+          .accessibilityIdentifier("townStickerCount")
+          .accessibilityValue(Text(verbatim: "\(townStickers.count)"))
+      }
+      .allowsHitTesting(false)
+    }
+  #endif
 
   /// まちの絵（SpriteKit）。
   private func sceneView(size: CGSize) -> some View {
-    SpriteView(scene: scene, isPaused: !isActive && drawn)
+    SpriteView(scene: scene, isPaused: !isActive && drawn, debugOptions: Self.debugOptions)
       // 大きさが決まって絵ができてから、ふわっと見せる（作っている途中を見せない。D222）。
       .opacity(sceneShown ? 1 : 0)
       .task {
@@ -171,12 +218,17 @@ struct TownView: View {
       .onDisappear {
         tilt.stop()
         scene.onPan = nil
+        scene.onToyPutAway = nil
       }
       .onChange(of: scenePhase) { _, phase in
         if phase == .active, isActive { startTilt() } else { tilt.stop() }
       }
       .onChange(of: store.stickerEvents) { scene.setStickers(townStickers) }
       .onChange(of: stickerMode) { _, on in scene.setStickerMode(on) }
+      .onChange(of: isActive) { _, active in
+        // 別の画面へ移るときは、入れ物を閉じる（物を ゆらしたまま残さない）。
+        if !active { closeToyBox() }
+      }
       .onGeometryChange(for: CGRect.self) {
         $0.frame(in: .named(StickerTray.space))
       } action: {
@@ -201,24 +253,38 @@ struct TownView: View {
       .onChange(of: store.log.characters) { scene.setApples(appleCount) }
   }
 
-  /// 下に浮かぶ、ステッカーの入れ物と おもちゃばこ（§3.3・D185）。入れ物は下からすべって出入りする。
+  /// 下に浮かぶ、ステッカーの入れ物と おもちゃばこ（§3.3・D185・D233）。入れ物は下からすべって出入りする。
+  /// 2つの入れ物は、同時には開かない。
   @ViewBuilder private var controls: some View {
+    let board = store.board
     if stickerMode {
       StickerTray(
         stickers: looseStickers, hasPlaced: !townStickers.isEmpty, ownsAny: !store.stickers.isEmpty,
         drag: $drag, onTap: stick, onDrop: drop, onClose: { stickerMode = false }
       )
       .transition(.stickerTray)
-    } else if !store.stickers.isEmpty || hasBoxed {
+    } else if toyMode {
+      ToyBoxTray(
+        objects: board.boxed(ShelfGroup.town),
+        onTakeOut: { object in
+          store.takeOut(object.id)
+          SoundPlayer.shared.play(.appear)
+          VoicePlayer.shared.speak(object.word)
+        },
+        onAll: { ToyBoxPresenter.show(groups: ShelfGroup.town) },
+        onClose: closeToyBox
+      )
+      .transition(.stickerTray)
+    } else if !store.stickers.isEmpty || board.hasAny(ShelfGroup.town) {
       HStack(spacing: 16) {
         // ステッカーを1枚でも持っていれば出す（何もないのに開く行き止まりを作らない）。
         if !store.stickers.isEmpty {
           StickerButton { stickerMode = true }
         }
         Spacer()
-        // 入りきらない物があるときだけ出す（D74）。
-        if hasBoxed {
-          ToyBoxButton { ToyBoxPresenter.show(groups: ShelfGroup.town) }
+        // まちに置く物を1つでも持っていれば、いつも出す（D233）。
+        if board.hasAny(ShelfGroup.town) {
+          ToyBoxButton { openToyBox() }
         }
       }
       .transition(.opacity)
@@ -234,6 +300,7 @@ struct TownView: View {
     let store = store
     let tilt = tilt
     scene.onStickerPeel = { id in store.removeSticker(id) }
+    scene.onToyPutAway = { id in store.putAway(id) }
     let scrolled = $hasScrolled
     scene.onPan = { if !scrolled.wrappedValue { scrolled.wrappedValue = true } }
     scene.tiltProvider = { [weak scene] in

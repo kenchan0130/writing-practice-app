@@ -9,15 +9,15 @@ import UIKit
 /// 服は、SwiftUI のクローゼット（`ClosetView`。D219）にかかる。
 final class TownScene: SKScene {
   /// まちに出している物（古い順。上限は `TownLayout.maxRoaming`）。
-  private var townObjects: [PlacedObject] = []
+  var townObjects: [PlacedObject] = []
   /// まちに出している景色（古い順。上限は `TownLayout.maxScenery`）。
-  private var sceneryObjects: [PlacedObject] = []
+  var sceneryObjects: [PlacedObject] = []
   /// 水べの生きもの（古い順。上限は `TownLayout.maxSwimmers`。D170）。
-  private var swimObjects: [PlacedObject] = []
+  var swimObjects: [PlacedObject] = []
   /// こうえんの物（置き場所の番号の順。上限は `TownLayout.maxPlaythings`）と、置き場所の番号（D173・D185）。
-  private var playObjects: [(object: PlacedObject, ordinal: Int)] = []
+  var playObjects: [(object: PlacedObject, ordinal: Int)] = []
   /// 季節の飾り（置き場所の番号の順。上限は `FestiveLayout.capacity`）と、置き場所の番号（§3.4）。
-  private var festiveObjects: [(object: PlacedObject, ordinal: Int)] = []
+  var festiveObjects: [(object: PlacedObject, ordinal: Int)] = []
   /// こうえんで遊ぶキャラクター（「なにが すき？」の前に選んだ主人公。D164）。
   private(set) var mainCharacter: MainCharacter = .ton
   /// 空のことばを書いた記録と、いま出している空（D172）。
@@ -32,8 +32,10 @@ final class TownScene: SKScene {
   private var bodyPlayedAt: Date?
   /// 動きの途中でまちを作り直したら（大きさが決まった直後など）、はじめから見せなおす。
   private var bodyInProgress = false
-  private var playerNode: SKSpriteNode?
-  private var playerScript: SKAction?
+  var playerNode: SKSpriteNode?
+  var playerScript: SKAction?
+  /// こうえんの主人公の はじめの場所・向き・絵（入れ物を開くとき、ここに止める。D233）。
+  var playerRest: (position: CGPoint, xScale: CGFloat, zPosition: CGFloat, texture: SKTexture?)?
   private(set) var worldWidth: CGFloat = 0
   /// 陸のまちの左はし（こうえんがあると、その右）。ステッカーの位置は、ここから数える。
   private(set) var landMinX: CGFloat = 0
@@ -63,6 +65,18 @@ final class TownScene: SKScene {
   var stickerMode = false
   /// ステッカーを押して はがした。
   var onStickerPeel: ((UUID) -> Void)?
+
+  // おもちゃばこの入れ物（D233。`TownScene+ToyBox.swift`）。
+  /// 入れ物を開いているあいだ。出ている物は止まって ゆれ、押すと しまえる。
+  var toyMode = false
+  /// 物を押して、おもちゃばこにしまった（物の ID）。
+  var onToyPutAway: ((UUID) -> Void)?
+  /// 入れ物を開いているあいだに「また あそぼうね」を言ったか（開くたびに1回）。
+  var toyPutSpoken = false
+  /// 最後に作ったまちの計算（入れ物を開いているあいだ、物を足すのに使う）。
+  var currentPlan: TownLayout?
+  /// いまの指が、まちを動かしたか（動かしたあとの指はなしは、押したことにしない）。
+  var touchPanned = false
 
   // 傾けると転がる（§3.3・D133。`TownScene+Rolling.swift`）。
   var rollers: [Roller] = []
@@ -128,13 +142,27 @@ final class TownScene: SKScene {
   }
 
   /// ステッカーや 転がる物を押した（§3.3・D133）。まちを動かすドラッグは、別に受ける。
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    touchPanned = false
+  }
+
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-    guard let point = touches.first?.location(in: self) else { return }
+    guard !touchPanned, let point = touches.first?.location(in: self) else { return }
+    // 入れ物を開いているあいだは、ステッカーが重なった物も しまえる（D233）。
+    if toyMode, tapThing(at: point) { return }
     if tapSticker(at: point) { return }
+    // ステッカーを貼る・はがす あいだは、物は つつけない。
+    if stickerMode { return }
+    if tapThing(at: point) { return }
     _ = tapRoller(at: point)
   }
 
   override func update(_ currentTime: TimeInterval) {
+    // 入れ物を開いているあいだは、物は止まって ゆれるだけ（転がらない）。
+    if toyMode {
+      lastUpdateTime = currentTime
+      return
+    }
     stepRollers(currentTime)
   }
 
@@ -156,6 +184,13 @@ final class TownScene: SKScene {
         || festive.map(\.object.id) != festiveObjects.map(\.object.id)
         || festive.map(\.ordinal) != festiveObjects.map(\.ordinal)
     else { return }
+    // 入れ物を開いているあいだは、出し入れした物のノードだけ足し引きする（作り直すのは、閉じたとき1回）。
+    if toyMode,
+      applyToyChange(
+        roaming: roaming, scenery: scenery, swimmers: swimmers, playing: playing, festive: festive)
+    {
+      return
+    }
     townObjects = roaming
     sceneryObjects = scenery
     swimObjects = swimmers
@@ -180,6 +215,7 @@ final class TownScene: SKScene {
     case .began:
       cameraNode.removeAllActions()
       hasPanned = true
+      touchPanned = true
       panStartX = cameraNode.position.x
     case .changed:
       cameraNode.position.x = clampedCameraX(panStartX - pan.translation(in: view).x * zoom)
@@ -205,7 +241,7 @@ final class TownScene: SKScene {
   func refreshForPhase() { rebuildTown() }
 
   /// 背景（空・太陽）はカメラについていき、動かない。地面・飾り・物はまちの中に置く。
-  private func rebuildTown() {
+  func rebuildTown() {
     guard size.width > 0, size.height > 0 else { return }
     childNode(withName: "world")?.removeFromParent()
     cameraNode.removeAllChildren()
@@ -213,6 +249,7 @@ final class TownScene: SKScene {
     shownSky = nil
     playerNode = nil
     playerScript = nil
+    playerRest = nil
     phaseTint = nil
     nightLights = []
     dozerNode = nil
@@ -228,6 +265,7 @@ final class TownScene: SKScene {
       roles: townObjects.map { Self.role(of: $0.kind) }, scenery: sceneryObjects.count,
       swimmers: swimObjects.count, playthings: playObjects.count, screenWidth: Double(viewWidth),
       objectWidth: Double(objectSize))
+    currentPlan = plan
     worldWidth = CGFloat(plan.worldWidth)
     landMinX = CGFloat(plan.landMinX)
     stickerOriginX = CGFloat(plan.stickerOriginX)
@@ -299,6 +337,7 @@ final class TownScene: SKScene {
     addDozer(to: world, objectSize: objectSize)
     applySky()
     applyBodyAction(objectSize: objectSize)
+    if toyMode { applyToyWiggle() }
   }
 
   // MARK: すうじ あそび（D199）
@@ -374,7 +413,7 @@ final class TownScene: SKScene {
           .wait(forDuration: seconds + 0.6),
           .run { [weak self] in
             self?.bodyInProgress = false
-            if let script { player.run(script) }
+            if let script, self?.toyMode != true { player.run(script) }
           },
         ]))
       return
@@ -476,7 +515,7 @@ final class TownScene: SKScene {
     if hadSky { setPhaseLighting(shown: true, duration: 0.3) }
   }
 
-  private static func role(of kind: WordKind) -> TownRole {
+  static func role(of kind: WordKind) -> TownRole {
     switch kind {
     case .vehicle: .vehicle
     case .flyer: .flyer
@@ -664,12 +703,11 @@ final class TownScene: SKScene {
   }
 
   /// 物ひとつ。持ち場の中で動きまわる。足もとの高さ（奥行き）で大きさと手前・奥が決まる。
-  private func makeObject(_ object: PlacedObject, slot: TownSlot, objectSize: CGFloat)
+  func makeObject(_ object: PlacedObject, slot: TownSlot, objectSize: CGFloat)
     -> SKSpriteNode
   {
     // 絵は、保存した名前ではなく、ことばから決める（前に置いた物も新しい絵になる）。
-    let image = WordArt.image(word: object.baseWord, size: 320)
-    let node = SKSpriteNode(texture: SKTexture(image: image))
+    let node = SKSpriteNode(texture: WordArt.texture(word: object.baseWord))
     node.name = object.id.uuidString
     let side = objectSize * CGFloat(slot.scale)
     node.size = CGSize(width: side, height: side)
@@ -695,15 +733,14 @@ final class TownScene: SKScene {
   }
 
   /// 景色になる物ひとつ。丘の手前の草に立つ。動物より奥（zPosition が小さい）に描く（D168）。
-  private func makeScenery(_ object: PlacedObject, place: SceneryPlace, objectSize: CGFloat)
+  func makeScenery(_ object: PlacedObject, place: SceneryPlace, objectSize: CGFloat)
     -> SKSpriteNode
   {
     // 大きな景色（やま・たき・たてもの）は、奥の列に立って大きくなり、ほかの景色より奥に描く（D174）。
     let landmarkFactor = WordArt.landmarkFactor(object.baseWord)
     let landmark = landmarkFactor != nil
     let place = landmarkFactor.map { TownLayout.landmarkPlace(place, factor: $0) } ?? place
-    let image = WordArt.image(word: object.baseWord, size: 320)
-    let node = SKSpriteNode(texture: SKTexture(image: image))
+    let node = SKSpriteNode(texture: WordArt.texture(word: object.baseWord))
     node.name = object.id.uuidString
     let side =
       objectSize * CGFloat(place.scale) * CGFloat(WordArt.scenerySizeFactor(object.baseWord))
@@ -1008,11 +1045,10 @@ final class TownScene: SKScene {
   }
 
   /// 水の生きもの。水の中の持ち場だけを動く（D170）。
-  private func makeSwimmer(_ object: PlacedObject, slot: SwimSlot, objectSize: CGFloat)
+  func makeSwimmer(_ object: PlacedObject, slot: SwimSlot, objectSize: CGFloat)
     -> SKSpriteNode
   {
-    let image = WordArt.image(word: object.baseWord, size: 320)
-    let node = SKSpriteNode(texture: SKTexture(image: image))
+    let node = SKSpriteNode(texture: WordArt.texture(word: object.baseWord))
     node.name = object.id.uuidString
     let side = objectSize * CGFloat(slot.scale)
     node.size = CGSize(width: side, height: side)
@@ -1319,31 +1355,35 @@ final class TownScene: SKScene {
 
   /// こうえんの物と、遊ぶキャラクター。置き場所は、置いた順で8つを回る（`TownLayout.parkSlotIndex`）。
   private func addPlayEquipment(to world: SKNode, plan: TownLayout, objectSize: CGFloat) {
-    let h = size.height
     var things: [(node: SKSpriteNode, slot: ParkSlot)] = []
     for (object, ordinal) in playObjects {
       let slot = plan.parkSlots[TownLayout.parkSlotIndex(ordinal: ordinal)]
-      let image = WordArt.image(word: object.baseWord, size: 320)
-      let node = SKSpriteNode(texture: SKTexture(image: image))
-      node.name = object.id.uuidString
-      let big: CGFloat =
-        switch WordArt.playStyle(object.baseWord) {
-        case .slide: 1.12
-        case .sandbox: 1.05
-        default: 1.0
-        }
-      let side = objectSize * CGFloat(slot.scale) * big
-      node.size = CGSize(width: side, height: side)
-      node.anchorPoint = CGPoint(x: 0.5, y: 0.05)
-      node.position = CGPoint(x: slot.x, y: h * CGFloat(slot.yFraction))
-      node.zPosition = 20 - CGFloat(slot.yFraction) * 20
+      let node = makePlayThing(object, slot: slot, objectSize: objectSize)
       world.addChild(node)
-      PlayMotion.start(
-        node, word: object.baseWord, phase: Double(slot.index) * 0.37, reduceMotion: reduceMotion)
       things.append((node, slot))
     }
     guard let park = plan.park, !things.isEmpty else { return }
     addPlayer(to: world, things: things.reversed(), park: park, objectSize: objectSize)
+  }
+
+  /// こうえんの物ひとつ（置き場所は決まっている）。動き出す。
+  func makePlayThing(_ object: PlacedObject, slot: ParkSlot, objectSize: CGFloat) -> SKSpriteNode {
+    let node = SKSpriteNode(texture: WordArt.texture(word: object.baseWord))
+    node.name = object.id.uuidString
+    let big: CGFloat =
+      switch WordArt.playStyle(object.baseWord) {
+      case .slide: 1.12
+      case .sandbox: 1.05
+      default: 1.0
+      }
+    let side = objectSize * CGFloat(slot.scale) * big
+    node.size = CGSize(width: side, height: side)
+    node.anchorPoint = CGPoint(x: 0.5, y: 0.05)
+    node.position = CGPoint(x: slot.x, y: size.height * CGFloat(slot.yFraction))
+    node.zPosition = 20 - CGFloat(slot.yFraction) * 20
+    PlayMotion.start(
+      node, word: object.baseWord, phase: Double(slot.index) * 0.37, reduceMotion: reduceMotion)
+    return node
   }
 
   /// こうえんで遊ぶキャラクター。いちばん新しい物のそばに立ち、数秒ごとに、ほかの物のところへ はねていって使う。
@@ -1385,6 +1425,7 @@ final class TownScene: SKScene {
     player.zPosition = 20 - (stops[0].point.y / h) * 20 + 0.5
     world.addChild(player)
     playerNode = player
+    playerRest = (player.position, player.xScale, player.zPosition, player.texture)
     guard !reduceMotion else { return }
     func bounce() -> SKAction {
       let up = SKAction.moveBy(x: 0, y: h * 0.05, duration: 0.16)
@@ -1529,12 +1570,11 @@ final class TownScene: SKScene {
   }
 
   /// 季節の飾り ひとつ。つるす物は ひもの下で ゆれ、立てる物は草の奥に立ち、空の物（はなび）は 丘の向こうの空にあがる。
-  private func addFestive(
+  func addFestive(
     _ object: PlacedObject, spot: FestiveSpot, to world: SKNode, objectSize: CGFloat
   ) {
     let h = size.height
-    let image = WordArt.image(word: object.baseWord, size: 320)
-    let node = SKSpriteNode(texture: SKTexture(image: image))
+    let node = SKSpriteNode(texture: WordArt.texture(word: object.baseWord))
     node.name = object.id.uuidString
     let side = objectSize * CGFloat(spot.scale)
     node.size = CGSize(width: side, height: side)

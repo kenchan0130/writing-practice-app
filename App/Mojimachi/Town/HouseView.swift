@@ -20,6 +20,8 @@ struct HouseView: View {
   /// 部屋を作って、絵を出したか。
   @State private var ready = false
   @State private var stickerMode = false
+  /// おもちゃばこの入れ物を開いているあいだ（D233）。
+  @State private var toyMode = false
   @State private var drag: StickerDrag?
   /// 部屋の絵の場所（`StickerTray.space` の座標）。
   @State private var sceneFrame: CGRect = .zero
@@ -53,6 +55,21 @@ struct HouseView: View {
     SoundPlayer.shared.play(.appear)
   }
 
+  /// 入れ物（おもちゃばこ）を開く。ステッカーの入れ物とは、同時には開かない（D233）。
+  private func openToyBox() {
+    guard !toyMode else { return }
+    stickerMode = false
+    toyMode = true
+    scene.setToyMode(true)
+    ToyBoxVoice.sayOpen()
+  }
+
+  private func closeToyBox() {
+    guard toyMode else { return }
+    toyMode = false
+    scene.setToyMode(false)
+  }
+
   var body: some View {
     // 部屋の絵は画面いっぱい。たんす（クローゼット）とおもちゃばこは、部屋の家具として置き、押すと開く（D219）。
     GeometryReader { proxy in
@@ -64,6 +81,7 @@ struct HouseView: View {
           .padding(.bottom, max(proxy.safeAreaInsets.bottom, 12) + 12)
       }
       .animation(Motion.gentle, value: stickerMode)
+      .animation(Motion.gentle, value: toyMode)
     }
     .ignoresSafeArea()
     .coordinateSpace(.named(StickerTray.space))
@@ -82,7 +100,7 @@ struct HouseView: View {
         asset: "part-house-toybox-furniture", label: "おもちゃばこ", identifier: "houseToyBox",
         side: side * 0.95
       ) {
-        ToyBoxPresenter.show(groups: ShelfGroup.house)
+        openToyBox()
       }
       .position(x: HouseScene.toyBoxCenterX(size), y: chestBottom - side * 0.475)
       FurnitureButton(
@@ -104,6 +122,7 @@ struct HouseView: View {
       debugSeedTown(store)
     #endif
     scene.onStickerPeel = { [store] id in store.removeSticker(id) }
+    scene.onToyPutAway = { [store] id in store.putAway(id) }
     scene.setCharacter(store.mainCharacter)
     scene.show(store.board)
     scene.setStickers(houseStickers)
@@ -111,9 +130,7 @@ struct HouseView: View {
     ready = true
     #if DEBUG
       // 確かめ用: `-toyBox YES` で、おもちゃばこを開いておく。
-      if UserDefaults.standard.bool(forKey: "toyBox") {
-        ToyBoxPresenter.show(groups: ShelfGroup.house)
-      }
+      if UserDefaults.standard.bool(forKey: "toyBox") { openToyBox() }
       // 確かめ用: `-houseStickerTray YES` で、ステッカーの入れ物を開いておく。
       if UserDefaults.standard.bool(forKey: "houseStickerTray") { stickerMode = true }
     #endif
@@ -138,33 +155,50 @@ struct HouseView: View {
       try? await Task.sleep(for: .milliseconds(300))
       drawn = true
     }
-    .onDisappear { scene.onStickerPeel = nil }
+    .onDisappear {
+      scene.onStickerPeel = nil
+      scene.onToyPutAway = nil
+    }
     .onChange(of: isActive) { _, active in
+      // 見えなくなるときは、入れ物を閉じる（物を ゆらしたまま残さない）。
+      if !active { closeToyBox() }
       // 作る前に見えたら、待たずに作る。
       if active { start(size: sceneFrame.width > 0 ? sceneFrame.size : size) }
     }
-      .onChange(of: store.placed) { scene.show(store.board) }
-      .onChange(of: store.moves) { scene.show(store.board) }
-      .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
-      .onChange(of: store.stickerEvents) { scene.setStickers(houseStickers) }
-      .onChange(of: stickerMode) { _, on in scene.setStickerMode(on) }
-      .onGeometryChange(for: CGRect.self) {
-        $0.frame(in: .named(StickerTray.space))
-      } action: {
-        sceneFrame = $0
-      }
-      .accessibilityElement()
-      .accessibilityLabel("いえの なか")
-      .accessibilityValue(Text(verbatim: "\(houseStickers.count)"))
-      .accessibilityIdentifier("houseScene")
-      .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
-        if let last = houseStickers.last { store.removeSticker(last.id) }
-      }
+    .onChange(of: store.placed) { scene.show(store.board) }
+    .onChange(of: store.moves) { scene.show(store.board) }
+    .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
+    .onChange(of: store.stickerEvents) { scene.setStickers(houseStickers) }
+    .onChange(of: stickerMode) { _, on in scene.setStickerMode(on) }
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .named(StickerTray.space))
+    } action: {
+      sceneFrame = $0
+    }
+    .accessibilityElement()
+    .accessibilityLabel("いえの なか")
+    .accessibilityValue(Text(verbatim: "\(houseStickers.count)"))
+    .accessibilityIdentifier("houseScene")
+    .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
+      if let last = houseStickers.last { store.removeSticker(last.id) }
+    }
   }
 
-  /// 下に浮かぶ列。ふだんは ステッカーのボタンだけ。ステッカーを貼るあいだは、入れ物が下からすべって出る。
+  /// 下に浮かぶ列。ふだんは ステッカーのボタンだけ。ステッカーを貼るあいだと、おもちゃばこを開いたあいだは、入れ物が下からすべって出る。
   @ViewBuilder private var controls: some View {
-    if stickerMode {
+    if toyMode {
+      ToyBoxTray(
+        objects: store.board.boxed(ShelfGroup.house),
+        onTakeOut: { object in
+          store.takeOut(object.id)
+          SoundPlayer.shared.play(.appear)
+          VoicePlayer.shared.speak(object.word)
+        },
+        onAll: { ToyBoxPresenter.show(groups: ShelfGroup.house) },
+        onClose: closeToyBox
+      )
+      .transition(.stickerTray)
+    } else if stickerMode {
       StickerTray(
         stickers: looseStickers, hasPlaced: !houseStickers.isEmpty,
         ownsAny: !store.stickers.isEmpty, drag: $drag, onTap: stick, onDrop: drop,

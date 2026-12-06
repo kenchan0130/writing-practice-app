@@ -23,6 +23,11 @@ final class HouseScene: SKScene {
   var houseStickers: [TownSticker] = []
   var stickerMode = false
   var onStickerPeel: ((UUID) -> Void)?
+  // おもちゃばこの入れ物（D233）。開いているあいだ、物は止まって ゆれ、押すと しまえる。
+  var toyMode = false
+  var onToyPutAway: ((UUID) -> Void)?
+  /// 開いているあいだに「また あそぼうね」を言ったか（開くたびに1回）。
+  private var toyPutSpoken = false
 
   // 家具（おもちゃばこ・たんす。`HouseView` のボタン）の大きさと横の位置。床の物を よけるのにも使う。
   static func furnitureSide(_ size: CGSize) -> CGFloat {
@@ -64,6 +69,8 @@ final class HouseScene: SKScene {
       board.shown(group).map { Thing(object: $0.object, spot: spot, slot: $0.slot) }
     }
     guard next != things || heroNode == nil else { return }
+    // 入れ物を開いているあいだは、出し入れした物のノードだけ足し引きする（作り直すのは、閉じたとき1回）。
+    if toyMode, heroNode != nil, applyToyChange(next) { return }
     things = next
     rebuild()
   }
@@ -221,7 +228,8 @@ final class HouseScene: SKScene {
   /// まど。上の操作の帯（「←」とタブ。約150pt）の下に おさめる。
   private var windowFrame: CGRect {
     let size = CGSize(width: min(self.size.width * 0.24, unit * 0.3), height: unit * 0.17)
-    let midY = min(self.size.height * 0.86, self.size.height - Self.topControlBand - size.height / 2)
+    let midY = min(
+      self.size.height * 0.86, self.size.height - Self.topControlBand - size.height / 2)
     return CGRect(
       x: self.size.width * 0.3 - size.width / 2, y: midY - size.height / 2, width: size.width,
       height: size.height)
@@ -248,7 +256,7 @@ final class HouseScene: SKScene {
   /// 物を置き場所に置く。棚・床の物は、絵の中身の下のはしを 置き場所の高さに合わせる。壁の物は 真ん中。
   private func makeThing(_ thing: Thing, slot: HouseSlot) -> SKSpriteNode {
     let word = thing.object.baseWord
-    let node = SKSpriteNode(texture: SKTexture(image: WordArt.image(word: word, size: 320)))
+    let node = SKSpriteNode(texture: WordArt.texture(word: word))
     node.name = thing.object.id.uuidString
     let side = objectSize * CGFloat(slot.scale)
     node.size = CGSize(width: side, height: side)
@@ -289,21 +297,43 @@ final class HouseScene: SKScene {
     return node
   }
 
-  /// 物を つつくと、はずんで、名前を言う（§3.4）。
+  /// 物を つつくと、はずんで、名前を言う（§3.4）。入れ物を開いているあいだは、おもちゃばこにしまう（D233）。
+  /// 押せる範囲は、絵の半分と 52pt の大きいほう。重なったら、近いほう。
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
     guard let point = touches.first?.location(in: self) else { return }
+    // 入れ物を開いているあいだは、ステッカーが重なった物も しまえる（D233）。
+    if toyMode, tapThing(at: point) { return }
     if tapSticker(at: point) { return }
     // ステッカーを貼る・はがす あいだは、物は つつけない。
     if stickerMode { return }
-    for node in nodes(at: point) {
-      guard let sprite = node as? SKSpriteNode,
-        let id = sprite.name.flatMap(UUID.init(uuidString:)),
-        let thing = things.first(where: { $0.object.id == id })
-      else { continue }
-      if !reduceMotion { HouseMotion.bounce(sprite) }
-      VoicePlayer.shared.speak(thing.object.baseWord)
-      return
+    _ = tapThing(at: point)
+  }
+
+  private func tapThing(at point: CGPoint) -> Bool {
+    var best: (thing: Thing, node: SKSpriteNode, distance: CGFloat)?
+    for thing in things {
+      guard let node = thingNodes[thing.object.id] else { continue }
+      let frame = node.frame
+      let reach = max(max(frame.width, frame.height) / 2, 52)
+      let dx = abs(frame.midX - point.x)
+      let dy = abs(frame.midY - point.y)
+      guard dx <= reach, dy <= reach else { continue }
+      let distance = hypot(dx, dy)
+      if let current = best, current.distance <= distance { continue }
+      best = (thing, node, distance)
     }
+    guard let hit = best else { return false }
+    if toyMode {
+      onToyPutAway?(hit.thing.object.id)
+      if !toyPutSpoken {
+        toyPutSpoken = true
+        VoicePlayer.shared.speak(.toyBoxPut)
+      }
+      return true
+    }
+    if !reduceMotion { HouseMotion.bounce(hit.node) }
+    VoicePlayer.shared.speak(hit.thing.object.baseWord)
+    return true
   }
 
   // MARK: 主人公
@@ -426,5 +456,109 @@ final class HouseScene: SKScene {
     blanket.alpha = 0
     futon.addChild(blanket)
     return blanket
+  }
+}
+
+// MARK: おもちゃばこの入れ物（D233）
+
+extension HouseScene {
+  /// 入れ物を開く・閉じる。閉じるとき、部屋を作り直して 物が もとにもどる。
+  func setToyMode(_ on: Bool) {
+    guard on != toyMode else { return }
+    toyMode = on
+    toyPutSpoken = false
+    if on {
+      for (index, thing) in things.enumerated() {
+        if let node = thingNodes[thing.object.id] {
+          stopMoving(node)
+          wiggle(node, index: index)
+        }
+      }
+      // 主人公も止めて、ラグの上の ふつうの絵へ（しまった いすに すわる、などを起こさない）。
+      if let hero = heroNode {
+        stopMoving(hero)
+        hero.position = home
+        hero.zPosition = 10 - (home.y / size.height) * 10 + 0.5
+        hero.setScale(1)
+        if let poses = HouseMotion.poses(for: mainCharacter) { hero.texture = poses.normal }
+      }
+    } else {
+      rebuild()
+    }
+  }
+
+  /// 動きを止める。向き変えの途中で止まっても細くならないよう、横の大きさを縦に そろえる。
+  private func stopMoving(_ node: SKNode) {
+    node.removeAllActions()
+    node.zRotation = 0
+    node.xScale = (node.xScale < 0 ? -1 : 1) * abs(node.yScale)
+  }
+
+  private func wiggle(_ node: SKNode, index: Int) {
+    guard !reduceMotion else { return }
+    let angle: CGFloat = 0.05
+    let sway = SKAction.sequence([
+      .rotate(toAngle: angle, duration: 0.25), .rotate(toAngle: -angle, duration: 0.5),
+      .rotate(toAngle: 0, duration: 0.25),
+    ])
+    sway.timingMode = .easeInEaseOut
+    node.run(
+      .sequence([.wait(forDuration: Double(index % 5) * 0.09), .repeatForever(sway)]),
+      withKey: "toyWiggle")
+  }
+
+  /// 入れ物を開いているあいだの出し入れを、その物のノードだけ足し引きして反映する。
+  fileprivate func applyToyChange(_ next: [Thing]) -> Bool {
+    let oldIDs = Set(things.map(\.object.id))
+    let newIDs = Set(next.map(\.object.id))
+    for id in oldIDs.subtracting(newIDs) {
+      if let node = thingNodes.removeValue(forKey: id) { flyAway(node) }
+    }
+    things = next
+    for (index, thing) in next.enumerated() where !oldIDs.contains(thing.object.id) {
+      let slots = HouseLayout.slots(thing.spot)
+      guard slots.indices.contains(thing.slot) else { continue }
+      let node = makeThing(thing, slot: slots[thing.slot])
+      addChild(node)
+      thingNodes[thing.object.id] = node
+      guard !reduceMotion else { continue }
+      let rest = node.xScale
+      node.setScale(0.2 * rest)
+      let grow = SKAction.scale(to: 1.12 * rest, duration: 0.15)
+      grow.timingMode = .easeOut
+      node.run(
+        .sequence([
+          grow, .scale(to: rest, duration: 0.1),
+          .run { [weak self, weak node] in
+            guard let self, let node, self.toyMode else { return }
+            self.wiggle(node, index: index)
+          },
+        ]))
+    }
+    return true
+  }
+
+  /// しまわれた物: 弧をえがいて、入れ物（画面の左下）へ入る。
+  private func flyAway(_ node: SKSpriteNode) {
+    node.name = nil
+    node.removeAllActions()
+    node.zRotation = 0
+    node.zPosition = 70
+    guard !reduceMotion else {
+      node.run(.sequence([.fadeOut(withDuration: 0.15), .removeFromParent()]))
+      return
+    }
+    let start = node.position
+    let end = CGPoint(x: size.width * 0.12, y: size.height * 0.05)
+    let path = CGMutablePath()
+    path.move(to: start)
+    path.addQuadCurve(
+      to: end,
+      control: CGPoint(x: (start.x + end.x) / 2, y: max(start.y, end.y) + size.height * 0.25))
+    let fly = SKAction.follow(path, asOffset: false, orientToPath: false, duration: 0.5)
+    fly.timingMode = .easeInEaseOut
+    let shrink = SKAction.sequence([.wait(forDuration: 0.2), .scale(to: 0.25, duration: 0.3)])
+    let fade = SKAction.sequence([.wait(forDuration: 0.35), .fadeOut(withDuration: 0.15)])
+    node.run(.sequence([.group([fly, shrink, fade]), .removeFromParent()]))
   }
 }

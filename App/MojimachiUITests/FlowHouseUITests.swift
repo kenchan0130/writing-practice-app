@@ -30,8 +30,9 @@ final class FlowHouseUITests: MojimachiUITestCase {
     XCTAssertTrue(element("houseScene").waitForExistence(timeout: 10), "まちから いえに入れない")
     // おもちゃばこは、からっぽ。エラーは出さない（D117）。
     tap(element("houseToyBox"), "いえの おもちゃばこ")
-    XCTAssertTrue(element("toyBoxEmpty").waitForExistence(timeout: 10), "おもちゃばこが開かない")
-    tap(element("toyBoxClose"), "おもちゃばこの とじる")
+    XCTAssertTrue(element("toyBoxTrayEmpty").waitForExistence(timeout: 10), "おもちゃばこの入れ物が開かない")
+    tap(element("toyBoxTrayClose"), "入れ物の ×")
+    XCTAssertTrue(waitUntilGone(element("toyBoxTray")), "入れ物が閉じない")
     tap(element("closetButton"), "いえの クローゼット")
     XCTAssertTrue(
       app.staticTexts["クローゼット"].waitForExistence(timeout: 10), "クローゼットが出ない")
@@ -42,12 +43,11 @@ final class FlowHouseUITests: MojimachiUITestCase {
     XCTAssertTrue(button("もじ").waitForExistence(timeout: 10), "ホームへ戻らない")
   }
 
-  /// 入りきらない物は おもちゃばこに入り、押すと、出してからいちばん長い物と入れ替わる（D74・D82）。
+  /// 入りきらない物は おもちゃばこの入れ物に入り、押すと、出してからいちばん長い物と入れ替わる（D74・D82・D233）。
   @MainActor func testToyBoxSwap() {
     // 棚の物を 6つ置く（なべ・おわん・はし・おさら・やかん・せっけん の順）。棚は 4つなので、古い 2つが おもちゃばこ。
     relaunch(["-seedTown", "YES"])
     tap(button("コレクション"), "ホームの コレクション")
-    // まちにも、入りきらない物があるので、おもちゃばこが出る。
     XCTAssertTrue(element("toyBoxButton").waitForExistence(timeout: 10), "まちの おもちゃばこが出ない")
     enterHouseFromTown()
     XCTAssertTrue(element("houseScene").waitForExistence(timeout: 10), "いえが出ない")
@@ -55,15 +55,69 @@ final class FlowHouseUITests: MojimachiUITestCase {
     XCTAssertTrue(element("toyBoxItem-なべ").waitForExistence(timeout: 10), "なべ が おもちゃばこにない")
     XCTAssertTrue(element("toyBoxItem-おわん").exists, "おわん が おもちゃばこにない")
     XCTAssertFalse(element("toyBoxItem-はし").exists, "はし は出ているはず")
-    // なべ を出す。出してからいちばん長い はし が、入れ替わりでしまわれる。
+    // なべ を出す。出してからいちばん長い はし が、入れ替わりでしまわれる。入れ物は開いたまま。
     tap(element("toyBoxItem-なべ"), "おもちゃばこの なべ")
-    XCTAssertTrue(element("houseToyBox").waitForExistence(timeout: 10))
-    XCTAssertFalse(element("toyBoxTitle").waitForExistence(timeout: 1), "おもちゃばこが閉じない")
-    tap(element("houseToyBox"), "いえの おもちゃばこ")
     XCTAssertTrue(element("toyBoxItem-はし").waitForExistence(timeout: 10), "はし がしまわれていない")
     XCTAssertTrue(element("toyBoxItem-おわん").exists)
-    XCTAssertFalse(element("toyBoxItem-なべ").exists, "なべ が出ていない")
-    tap(element("toyBoxClose"), "おもちゃばこの とじる")
+    XCTAssertTrue(waitUntilGone(element("toyBoxItem-なべ")), "なべ が出ていない")
+    XCTAssertTrue(element("toyBoxTray").exists, "入れ物が閉じてしまった")
+    tap(element("toyBoxTrayClose"), "入れ物の ×")
+    XCTAssertTrue(waitUntilGone(element("toyBoxTray")), "入れ物が閉じない")
+  }
+
+  /// まちの おもちゃばこ → 入れ物 → ゆれる物を押してしまう → 入れ物に出る → 押すと もどる（D233）。
+  @MainActor func testPutAwayInTown() {
+    relaunch(["-seedTown", "YES"])
+    tap(button("コレクション"), "ホームの コレクション")
+    XCTAssertTrue(element("townScene").waitForExistence(timeout: 10), "まちが出ない")
+    let things = element("townThingCount")
+    XCTAssertTrue(things.waitForExistence(timeout: 10), "物の数が出ない")
+    func count() -> Int { Int(things.value as? String ?? "") ?? -1 }
+    let before = count()
+    XCTAssertGreaterThan(before, 0)
+    tap(element("toyBoxButton"), "まちの おもちゃばこ")
+    XCTAssertTrue(element("toyBoxTray").waitForExistence(timeout: 10), "入れ物が出ない")
+    let boxed = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH 'toyBoxItem-'"))
+    let leftmostBefore = boxed.element(boundBy: 0).identifier
+    // 絵の上を、すこしずつ押して、物をさがす（物は ゆれて止まっている）。
+    let scene = element("townScene")
+    var pressed = 0
+    search: for row in [0.35, 0.5, 0.65, 0.2, 0.8] {
+      for column in stride(from: 0.1, through: 0.9, by: 0.1) {
+        scene.coordinate(withNormalizedOffset: CGVector(dx: column, dy: row)).tap()
+        pressed += 1
+        Thread.sleep(forTimeInterval: 0.35)
+        if count() < before { break search }
+      }
+    }
+    XCTAssertEqual(count(), before - 1, "物を押しても しまえない（\(pressed)回）")
+    // いちばん左に、しまった物が並ぶ。
+    let leftmost = boxed.element(boundBy: 0)
+    XCTAssertTrue(leftmost.waitForExistence(timeout: 5))
+    XCTAssertNotEqual(leftmost.identifier, leftmostBefore, "入れ物の いちばん左に出ない")
+    // 入れ物の物を押すと、まちに出る。入れ物は開いたまま。
+    leftmost.tap()
+    let end = Date().addingTimeInterval(5)
+    while count() != before, Date() < end { Thread.sleep(forTimeInterval: 0.2) }
+    XCTAssertEqual(count(), before, "押しても まちに出ない")
+    XCTAssertTrue(element("toyBoxTray").exists, "入れ物が閉じてしまった")
+    tap(element("toyBoxTrayClose"), "入れ物の ×")
+    XCTAssertTrue(waitUntilGone(element("toyBoxTray")), "入れ物が閉じない")
+    XCTAssertEqual(count(), before)
+  }
+
+  /// ステッカーは、まちに 48枚まで。こえた分は入れ物に残る（D233）。
+  @MainActor func testStickerLimit() {
+    relaunch(["-seedStickers", "300", "-seedStickersPlaced", "YES"])
+    tap(button("コレクション"), "ホームの コレクション")
+    let stickers = element("townStickerCount")
+    XCTAssertTrue(stickers.waitForExistence(timeout: 20), "ステッカーの数が出ない")
+    XCTAssertEqual(stickers.value as? String, "48")
+    tap(button("ステッカー"), "ステッカーの ボタン")
+    XCTAssertTrue(element("stickerTray").waitForExistence(timeout: 10), "入れ物が開かない")
+    // 同じ絵は1山。24枚の絵だけが並ぶ。
+    XCTAssertTrue(element("stickerTrayItem-0").exists)
   }
 
   /// いえの物を書くと、変身のあとで「いえを みる」が出て、いえへ行く（D185）。

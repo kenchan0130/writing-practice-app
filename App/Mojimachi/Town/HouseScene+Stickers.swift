@@ -68,8 +68,8 @@ extension HouseScene {
   }
 
   private func makeSticker(_ sticker: TownSticker, pops: Bool) -> SKSpriteNode {
-    let image = WordArt.image(asset: StickerArt.assetName(sticker.sticker), size: 256)
-    let node = SKSpriteNode(texture: image.map(SKTexture.init(image:)))
+    let node = SKSpriteNode(
+      texture: WordArt.texture(asset: StickerArt.assetName(sticker.sticker), size: 256))
     node.name = Self.prefix + sticker.id.uuidString
     node.size = CGSize(width: stickerSide, height: stickerSide)
     node.position = point(of: sticker)
@@ -96,7 +96,9 @@ extension HouseScene {
       node.removeAction(forKey: "wiggle")
       if on {
         wiggle(node)
-      } else if let id = node.name.flatMap({ UUID(uuidString: String($0.dropFirst(Self.prefix.count))) }) {
+      } else if let id = node.name.flatMap({
+        UUID(uuidString: String($0.dropFirst(Self.prefix.count)))
+      }) {
         node.zRotation = StickerArt.tilt(of: id)
       }
     }
@@ -131,7 +133,10 @@ extension HouseScene {
       onStickerPeel?(hit.id)
     } else if !reduceMotion {
       hit.node.run(
-        .sequence([.scale(to: 1.18, duration: 0.1), .scale(to: 0.95, duration: 0.1), .scale(to: 1, duration: 0.1)]))
+        .sequence([
+          .scale(to: 1.18, duration: 0.1), .scale(to: 0.95, duration: 0.1),
+          .scale(to: 1, duration: 0.1),
+        ]))
     }
     return true
   }
