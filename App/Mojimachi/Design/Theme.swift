@@ -54,9 +54,20 @@ extension Font {
     .custom(size < 40 ? "KleeOne-SemiBold" : "KleeOne-Regular", fixedSize: size)
   }
 
+  /// 教科書体（Klee One）のかなは、行の箱の まん中より 字の大きさの約9%下に描かれる（測った値。D222）。
+  /// 字だけを枠の まん中に置くときは、`learningCentered` で この分だけ上げる。
+  static let learningDrop: CGFloat = 0.09
+
   /// ボタン・ラベルなどの書体（Zen Maru Gothic。D153）。`bold` は見出し用。
   static func ui(_ size: CGFloat, bold: Bool = false) -> Font {
     .custom(bold ? "ZenMaruGothic-Bold" : "ZenMaruGothic-Medium", fixedSize: size)
+  }
+}
+
+extension Text {
+  /// 教科書体の字を、枠の まん中に見えるよう少し上げる（`Font.learningDrop`）。`size` は字の大きさ。
+  func learningCentered(_ size: CGFloat) -> some View {
+    font(.learning(size)).offset(y: -size * Font.learningDrop)
   }
 }
 

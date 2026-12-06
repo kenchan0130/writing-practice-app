@@ -24,6 +24,17 @@ final class HouseScene: SKScene {
   var stickerMode = false
   var onStickerPeel: ((UUID) -> Void)?
 
+  // 家具（おもちゃばこ・たんす。`HouseView` のボタン）の大きさと横の位置。床の物を よけるのにも使う。
+  static func furnitureSide(_ size: CGSize) -> CGFloat {
+    min(size.height * 0.3, size.width * 0.2)
+  }
+  static func toyBoxSide(_ size: CGSize) -> CGFloat { max(furnitureSide(size) * 0.95, 104) }
+  static func closetSide(_ size: CGSize) -> CGFloat { max(furnitureSide(size) * 1.2, 104) }
+  static func toyBoxCenterX(_ size: CGSize) -> CGFloat { furnitureSide(size) * 0.5 + 8 }
+  static func closetCenterX(_ size: CGSize) -> CGFloat {
+    size.width - furnitureSide(size) * 0.6 - 8
+  }
+
   /// 上に浮かぶ「←」とタブの帯の高さ。かべの物は、この下に置く。
   static let topControlBand: CGFloat = 170
   private static let outline = UIColor(red: 0.29, green: 0.204, blue: 0.157, alpha: 1)  // #4a3428
@@ -32,7 +43,9 @@ final class HouseScene: SKScene {
   var unit: CGFloat { min(size.height, size.width * 1.15) }
   private var objectSize: CGFloat { unit * 0.2 }
 
-  override init(size: CGSize = CGSize(width: 800, height: 900)) {
+  /// 大きさ 0 で作り、画面の大きさを受け取ってから はじめて部屋を作る
+  /// （仮の大きさで作ってから作り直すと、物の大きさが 目の前で変わって見える。D222）。
+  override init(size: CGSize = .zero) {
     super.init(size: size)
     scaleMode = .resizeFill
     backgroundColor = UIColor(red: 1, green: 0.93, blue: 0.84, alpha: 1)
@@ -95,7 +108,12 @@ final class HouseScene: SKScene {
   }
 
   /// かべ・まど・ゆか・ラグ・たな。奥から順に描く。
+  /// 部屋（かべ・まど・ゆか・ラグ・たな）。動かないので、まとめて1枚の絵にして描く（図形がたくさんあると、カクつく）。
   private func addRoom() {
+    let room = SKEffectNode()
+    room.shouldRasterize = true
+    room.zPosition = -20
+    addChild(room)
     let w = size.width
     let h = size.height
     let floorTop = h * CGFloat(HouseLayout.floorTop)
@@ -104,7 +122,7 @@ final class HouseScene: SKScene {
     wall.size = size
     wall.position = CGPoint(x: w / 2, y: h / 2)
     wall.zPosition = -20
-    addChild(wall)
+    room.addChild(wall)
     // かべの もよう（うすい 水玉）。
     let dotColor = UIColor(red: 1, green: 0.84, blue: 0.72, alpha: 0.7)
     let step = max(unit * 0.16, 60)
@@ -115,20 +133,19 @@ final class HouseScene: SKScene {
       while x < w {
         let dot = SKShapeNode(circleOfRadius: unit * 0.012)
         dot.position = CGPoint(x: x, y: y)
-        addChild(shape(dot, fill: dotColor, line: 0, z: -19))
+        room.addChild(shape(dot, fill: dotColor, line: 0, z: -19))
         x += step
       }
       y += step * 0.8
       row += 1
     }
     // まど: 空と雲。
-    let windowSize = CGSize(width: min(w * 0.24, unit * 0.3), height: unit * 0.17)
+    let windowFrame = self.windowFrame
+    let windowSize = windowFrame.size
     let window = SKShapeNode(
       rectOf: windowSize, cornerRadius: unit * 0.02)
-    // 上の操作の帯（「←」とタブ。約150pt）の下に おさめる。
-    window.position = CGPoint(
-      x: w * 0.3, y: min(h * 0.86, h - Self.topControlBand - windowSize.height / 2))
-    addChild(
+    window.position = CGPoint(x: windowFrame.midX, y: windowFrame.midY)
+    room.addChild(
       shape(window, fill: UIColor(red: 0.75, green: 0.9, blue: 1, alpha: 1), line: 5, z: -18))
     let cloud = SKShapeNode(
       ellipseOf: CGSize(width: windowSize.width * 0.45, height: windowSize.height * 0.3))
@@ -148,28 +165,26 @@ final class HouseScene: SKScene {
       shape(sill, fill: UIColor(red: 0.95, green: 0.71, blue: 0.42, alpha: 1), z: 0.3))
     // ゆか: 木の板。
     let floor = SKShapeNode(rect: CGRect(x: -4, y: -4, width: w + 8, height: floorTop + 4))
-    addChild(
+    room.addChild(
       shape(floor, fill: UIColor(red: 0.96, green: 0.8, blue: 0.58, alpha: 1), line: 0, z: -15))
     let plank = UIColor(red: 0.9, green: 0.7, blue: 0.47, alpha: 1)
     for index in 1..<4 {
       let line = SKShapeNode(
         rect: CGRect(x: 0, y: floorTop * CGFloat(index) / 4, width: w, height: 3))
-      addChild(shape(line, fill: plank, line: 0, z: -14))
+      room.addChild(shape(line, fill: plank, line: 0, z: -14))
     }
     let trim = SKShapeNode(rect: CGRect(x: -4, y: floorTop, width: w + 8, height: unit * 0.022))
-    addChild(shape(trim, fill: UIColor(red: 0.95, green: 0.71, blue: 0.42, alpha: 1), z: -13))
+    room.addChild(shape(trim, fill: UIColor(red: 0.95, green: 0.71, blue: 0.42, alpha: 1), z: -13))
     // ラグ: 主人公が ふだん立つところ。
     let rug = SKShapeNode(ellipseOf: CGSize(width: w * 0.42, height: h * 0.13))
     rug.position = CGPoint(x: w * CGFloat(HouseLayout.homeX), y: h * CGFloat(HouseLayout.homeY))
-    addChild(shape(rug, fill: UIColor(red: 1, green: 0.78, blue: 0.82, alpha: 1), z: -12))
+    room.addChild(shape(rug, fill: UIColor(red: 1, green: 0.78, blue: 0.82, alpha: 1), z: -12))
     let rugIn = SKShapeNode(ellipseOf: CGSize(width: w * 0.32, height: h * 0.09))
     rugIn.position = rug.position
-    addChild(
+    room.addChild(
       shape(rugIn, fill: UIColor(red: 1, green: 0.9, blue: 0.92, alpha: 1), line: 0, z: -11.5))
     // たな: 板と、板を ささえる 金具。
-    let x0 = w * CGFloat(HouseLayout.shelfMinX)
-    let x1 = w * CGFloat(HouseLayout.shelfMaxX)
-    let shelfY = h * CGFloat(HouseLayout.shelfY)
+    let (x0, x1, shelfY) = shelfFrame
     let thick = unit * 0.024
     for x in [x0 + (x1 - x0) * 0.12, x1 - (x1 - x0) * 0.12] {
       let path = CGMutablePath()
@@ -177,7 +192,7 @@ final class HouseScene: SKScene {
       path.addLine(to: CGPoint(x: x + thick * 0.6, y: shelfY - thick))
       path.addLine(to: CGPoint(x: x - thick * 0.6, y: shelfY - thick * 3.2))
       path.closeSubpath()
-      addChild(
+      room.addChild(
         shape(
           SKShapeNode(path: path), fill: UIColor(red: 0.79, green: 0.5, blue: 0.24, alpha: 1),
           z: -10))
@@ -185,7 +200,7 @@ final class HouseScene: SKScene {
     let board = SKShapeNode(
       rect: CGRect(x: x0, y: shelfY - thick, width: x1 - x0, height: thick),
       cornerRadius: thick * 0.3)
-    addChild(shape(board, fill: UIColor(red: 0.95, green: 0.71, blue: 0.42, alpha: 1), z: -9))
+    room.addChild(shape(board, fill: UIColor(red: 0.95, green: 0.71, blue: 0.42, alpha: 1), z: -9))
   }
 
   private static func wallGradient() -> UIImage {
@@ -201,6 +216,31 @@ final class HouseScene: SKScene {
       context.cgContext.drawLinearGradient(
         gradient, start: .zero, end: CGPoint(x: 0, y: 256), options: [])
     }
+  }
+
+  /// まど。上の操作の帯（「←」とタブ。約150pt）の下に おさめる。
+  private var windowFrame: CGRect {
+    let size = CGSize(width: min(self.size.width * 0.24, unit * 0.3), height: unit * 0.17)
+    let midY = min(self.size.height * 0.86, self.size.height - Self.topControlBand - size.height / 2)
+    return CGRect(
+      x: self.size.width * 0.3 - size.width / 2, y: midY - size.height / 2, width: size.width,
+      height: size.height)
+  }
+
+  /// たなの左右のはしと、板の上の面の高さ。横向きは、高さが足りないので、
+  /// 棚の物が まどに かからない高さまで下げ、おもちゃばこの上に かからないよう右へ寄せる（D221）。
+  private var shelfFrame: (x0: CGFloat, x1: CGFloat, y: CGFloat) {
+    let w = size.width
+    let h = size.height
+    let x0 = w * CGFloat(HouseLayout.shelfMinX)
+    let x1 = w * CGFloat(HouseLayout.shelfMaxX)
+    let y = h * CGFloat(HouseLayout.shelfY)
+    guard w > h else { return (x0, x1, y) }
+    let shelfThing = objectSize * CGFloat(HouseLayout.slots(.shelf).first?.scale ?? 0.62)
+    return (
+      max(x0, Self.toyBoxCenterX(size) + Self.toyBoxSide(size) / 2 + 16), x1,
+      min(y, windowFrame.minY - shelfThing - 12)
+    )
   }
 
   // MARK: 物
@@ -219,12 +259,26 @@ final class HouseScene: SKScene {
     case .wall:
       node.anchorPoint = CGPoint(x: content.midX, y: 1 - content.midY)
     }
-    // 縦向きは、床の物を小さくして外へ寄せ、主人公や家具に かぶらないようにする。
     var x = size.width * CGFloat(slot.x)
     var y = size.height * CGFloat(slot.y)
-    if thing.spot == .floor, size.height > size.width {
-      node.size = CGSize(width: side * 0.72, height: side * 0.72)
-      x = size.width * (slot.x < 0.5 ? 0.22 : 0.78)
+    if thing.spot == .shelf {
+      // 棚の物は、棚の板の上に、板の はしからの割合で並べる。
+      let shelf = shelfFrame
+      let ratio = (slot.x - HouseLayout.shelfMinX) / (HouseLayout.shelfMaxX - HouseLayout.shelfMinX)
+      x = shelf.x0 + (shelf.x1 - shelf.x0) * CGFloat(ratio)
+      y = shelf.y
+    }
+    if thing.spot == .floor {
+      // 縦向きは、床の物を小さくする。
+      if size.height > size.width {
+        node.size = CGSize(width: side * 0.62, height: side * 0.62)
+      }
+      // 床の物は、おもちゃばこ（左）とたんす（右）の あいだに おさめ、家具に かぶらないようにする。
+      let half = node.size.width * content.width / 2
+      let gap: CGFloat = 12
+      let left = Self.toyBoxCenterX(size) + Self.toyBoxSide(size) / 2 + gap + half
+      let right = Self.closetCenterX(size) - Self.closetSide(size) / 2 - gap - half
+      x = slot.x < 0.5 ? max(x, left) : min(x, right)
     }
     if thing.spot == .wall {
       y = min(y, size.height - Self.topControlBand - node.size.height / 2)
@@ -264,7 +318,7 @@ final class HouseScene: SKScene {
     let h = size.height
     let w = size.width
     let hero = SKSpriteNode(texture: poses.normal)
-    let heroSide = objectSize * 0.56
+    let heroSide = objectSize * 0.85
     hero.size = CGSize(width: heroSide, height: heroSide)
     hero.anchorPoint = CGPoint(x: 0.5, y: 0.04)
     hero.name = "hero"
@@ -293,7 +347,8 @@ final class HouseScene: SKScene {
       ]
     }
 
-    var script: [SKAction] = [.wait(forDuration: 1.2)]
+    // 動くのは ときどき（ずっと動いていると落ち着かない。D222）。
+    var script: [SKAction] = [.wait(forDuration: 3)]
     var current = home
     // 新しい物から順に回る（置き場所の番号ではなく、手に入れた時間の順）。
     for item in placed.sorted(by: { $0.thing.object.date > $1.thing.object.date }) {
@@ -324,11 +379,19 @@ final class HouseScene: SKScene {
         script.append(.scaleX(to: 1, duration: 0.1))
         after = travel(to: beside, from: target)
       case .sleep:
-        // ふとんの上へ。目を とじて、すこし ねむる。
-        let bed = HouseMotion.point(in: node, x: 0.6, yFromTop: 0.6)
+        // ふとんに もぐって ねむる（D222）。横になって、頭を まくら（左）に、体は かけぶとんの下に。
+        let blanket = Self.addBlanket(over: node)
+        let bed = HouseMotion.point(in: node, x: 0.84, yFromTop: 0.6)
         script += travel(to: bed, from: current, z: node.zPosition + 0.5)
-        script.append(.rotate(toAngle: thingX < w / 2 ? -0.12 : 0.12, duration: 0.2))
-        after = [.rotate(toAngle: 0, duration: 0.15)] + travel(to: beside, from: bed)
+        script.append(.scaleX(to: 1, duration: 0.1))
+        script.append(
+          .group([.rotate(toAngle: .pi / 2, duration: 0.25), .scale(to: 0.75, duration: 0.25)]))
+        script.append(.run { [weak blanket] in blanket?.run(.fadeIn(withDuration: 0.2)) })
+        after =
+          [
+            .run { [weak blanket] in blanket?.run(.fadeOut(withDuration: 0.2)) },
+            .group([.rotate(toAngle: 0, duration: 0.2), .scale(to: 1, duration: 0.2)]),
+          ] + travel(to: beside, from: bed)
       default: break
       }
       script.append(
@@ -342,9 +405,26 @@ final class HouseScene: SKScene {
       script += travel(to: home, from: current)
       current = home
       script.append(.scaleX(to: 1, duration: 0.1))
-      script.append(.wait(forDuration: 2.4))
+      script.append(.wait(forDuration: 7))
     }
     guard script.count > 1 else { return }
     hero.run(.repeatForever(.sequence(script)), withKey: "script")
+  }
+
+  /// ふとんの かけぶとん（絵の右がわ）だけを切り出して、ふとんの上に重ねる。ねむるあいだだけ見せ、主人公の体を かくす。
+  private static func addBlanket(over futon: SKSpriteNode) -> SKSpriteNode? {
+    guard let texture = futon.texture else { return nil }
+    let from: CGFloat = 0.42
+    let blanket = SKSpriteNode(
+      texture: SKTexture(rect: CGRect(x: from, y: 0, width: 1 - from, height: 1), in: texture))
+    blanket.size = CGSize(width: futon.size.width * (1 - from), height: futon.size.height)
+    blanket.position = CGPoint(
+      x: ((from + 1) / 2 - futon.anchorPoint.x) * futon.size.width,
+      y: (0.5 - futon.anchorPoint.y) * futon.size.height)
+    // 主人公（ふとん +0.5）より手前。
+    blanket.zPosition = 1
+    blanket.alpha = 0
+    futon.addChild(blanket)
+    return blanket
   }
 }

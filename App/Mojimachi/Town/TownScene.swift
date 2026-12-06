@@ -40,18 +40,8 @@ final class TownScene: SKScene {
   private(set) var landWidth: CGFloat = 0
   /// ステッカーの位置の数え始め（こうえんの右はし。D213）。
   private(set) var stickerOriginX: CGFloat = 0
-  /// キャラクターのいえ（D213）。まちの左、こうえんの右に立つ。押すと、いえの なかへ。
-  var houseNode: SKNode?
-  /// いえの真ん中の x。
-  private(set) var houseCenterX: CGFloat = 0
-  /// いえを おして、いえの なかへ入る。
-  var onEnterHouse: (() -> Void)?
   /// 子どもが まちを動かした（「横に動かせるよ」の しるしを消す）。
   var onPan: (() -> Void)?
-  /// いえに入れるか。入れない所（はじめての設定のまちなど）では、いえの絵を押しても反応せず、光る知らせも出さない。
-  var canEnterHouse = false
-  /// まちを、いえが見える所から始める（いえから戻ったとき）。
-  var focusHouse = false
   let cameraNode = SKCameraNode()
   private var panStartX: CGFloat = 0
   /// 子どもが まちを動かしたか。動かすまでは、まちの左はしから見せる（大きさが決まる前の位置を残さない）。
@@ -102,7 +92,8 @@ final class TownScene: SKScene {
   var cameraBottom: CGFloat { zoom < 1 ? size.height * 0.09 : 0 }
   var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
 
-  override init(size: CGSize = CGSize(width: 1000, height: 700)) {
+  /// 大きさ 0 で作り、画面の大きさを受け取ってから はじめて まちを作る（D222。`HouseScene` と同じ）。
+  override init(size: CGSize = .zero) {
     super.init(size: size)
     scaleMode = .resizeFill
     backgroundColor = UIColor(red: 0.78, green: 0.9, blue: 1, alpha: 1)
@@ -140,7 +131,6 @@ final class TownScene: SKScene {
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
     guard let point = touches.first?.location(in: self) else { return }
     if tapSticker(at: point) { return }
-    if tapHouse(at: point) { return }
     _ = tapRoller(at: point)
   }
 
@@ -208,24 +198,6 @@ final class TownScene: SKScene {
     return min(max(x, half), max(worldWidth - half, half))
   }
 
-  /// いえが全部見えるカメラの x（いえを、左から 3 分の 1 あたりに）。
-  private var houseVisibleCameraX: CGFloat {
-    clampedCameraX(houseCenterX + viewWidth * 0.18)
-  }
-
-  /// いえが全く見えないカメラの x（画面の左はしが、いえの右はし）。
-  private var houseHiddenCameraX: CGFloat {
-    clampedCameraX(houseCenterX + houseSide / 2 + 24 + viewWidth / 2)
-  }
-
-  /// いえが見える所へ、すべっていく（いえから戻ってきたとき。D213・D219）。
-  func glideToHouse() {
-    cameraNode.removeAllActions()
-    let glide = SKAction.moveTo(x: houseVisibleCameraX, duration: reduceMotion ? 0.01 : 0.5)
-    glide.timingMode = .easeInEaseOut
-    cameraNode.run(glide)
-  }
-
   /// こうえんに、遊ぶ主人公がいるか。
   var hasPlayer: Bool { playerNode != nil }
 
@@ -255,17 +227,15 @@ final class TownScene: SKScene {
     let plan = TownLayout.make(
       roles: townObjects.map { Self.role(of: $0.kind) }, scenery: sceneryObjects.count,
       swimmers: swimObjects.count, playthings: playObjects.count, screenWidth: Double(viewWidth),
-      objectWidth: Double(objectSize), houseWidth: Double(objectSize) * 2.9)
+      objectWidth: Double(objectSize))
     worldWidth = CGFloat(plan.worldWidth)
     landMinX = CGFloat(plan.landMinX)
     stickerOriginX = CGFloat(plan.stickerOriginX)
-    houseCenterX = CGFloat(plan.house.centerX)
     landWidth = CGFloat(plan.landWidth)
     cameraNode.setScale(zoom)
     if !hasPanned {
-      // はじめの数回は、いえが全部見える所から。そのあとは、いえが全く見えない所から（半分だけ見えることはない。D219）。
-      let showsHouse = focusHouse || (canEnterHouse && Self.enteredCount < Self.hintTimes)
-      cameraNode.position.x = showsHouse ? houseVisibleCameraX : houseHiddenCameraX
+      // 陸のまちの はじまりから（こうえんは左にある。まちの中に いえは置かない。D222）。
+      cameraNode.position.x = clampedCameraX(landMinX + viewWidth / 2)
     }
     #if DEBUG
       // 確かめ用: `-townScroll 0.5` で、まちの途中（0〜1）から見る。
@@ -300,13 +270,9 @@ final class TownScene: SKScene {
     let standSpans = festiveSpots.filter { $0.spot.style == .stand }.map {
       FestiveLayout.standSpan($0.spot, objectWidth: Double(objectSize))
     }
-    // 草と道は、いえの場所から。背景の木と家は、いえの場所をよける（D213）。
-    let houseSpan = plan.house.minX...plan.house.maxX
     addScenery(
-      to: world, landWidth: CGFloat(plan.landWidth + (plan.house.maxX - plan.house.minX)),
-      originX: CGFloat(plan.house.minX),
-      avoiding: landmarkSpans + standSpans + [houseSpan])
-    addCharacterHouse(to: world, area: plan.house)
+      to: world, landWidth: CGFloat(plan.landWidth), originX: CGFloat(plan.landMinX),
+      avoiding: landmarkSpans + standSpans)
     if !festiveSpots.isEmpty {
       addGarland(to: world, area: festiveArea)
       for (object, spot) in festiveSpots {

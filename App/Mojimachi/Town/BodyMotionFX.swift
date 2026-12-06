@@ -56,7 +56,9 @@ enum BodyMotionFX {
     let side = hero.size.height
     let baseX = hero.xScale
     let baseY = hero.yScale
-    func pose(_ texture: SKTexture) -> SKAction { .setTexture(texture, resize: false) }
+    // `SKAction.setTexture(_:resize: false)` でも絵の大きさ（320）に変わってしまうことがあるので、
+    // 絵だけを差しかえる（大きさは そのまま）。
+    func pose(_ texture: SKTexture) -> SKAction { .run { [weak hero] in hero?.texture = texture } }
     func eased(_ action: SKAction) -> SKAction {
       action.timingMode = .easeInEaseOut
       return action

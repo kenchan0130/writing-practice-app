@@ -8,7 +8,8 @@ struct ToyBoxPanel: View {
   var objects: [PlacedObject]
   var onTakeOut: (PlacedObject) -> Void
 
-  private let columns = [GridItem(.adaptive(minimum: 120, maximum: 150), spacing: 16)]
+  // 物が増えても見やすく押しやすいよう、大きな カードにする（D222）。
+  private let columns = [GridItem(.adaptive(minimum: 168, maximum: 210), spacing: 20)]
 
   var body: some View {
     VStack(spacing: 20) {
@@ -37,7 +38,7 @@ struct ToyBoxPanel: View {
           .font(.ui(26, bold: true))
           .foregroundStyle(Theme.inkSoft)
         ScrollView {
-          LazyVGrid(columns: columns, spacing: 16) {
+          LazyVGrid(columns: columns, spacing: 20) {
             ForEach(objects) { object in
               Button {
                 onTakeOut(object)
@@ -46,14 +47,15 @@ struct ToyBoxPanel: View {
                   Image(WordArt.assetName(for: object.word))
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 84, height: 84)
+                    .frame(width: 124, height: 124)
                   Text(object.word)
-                    .font(.learning(20))
+                    .font(.learning(28))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 }
-                .frame(maxWidth: .infinity, minHeight: 124)
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 180)
                 .background(.white, in: .rect(cornerRadius: Theme.Radius.card))
                 .softShadow()
               }
@@ -62,10 +64,12 @@ struct ToyBoxPanel: View {
               .accessibilityIdentifier("toyBoxItem-\(object.word)")
             }
           }
-          .padding(8)
+          .padding(10)
+          .padding(.trailing, ChildScrollBar.width + 8)
         }
-        // 中身が少ないときは、カードを小さくする（3列として数える）。
-        .frame(height: min(CGFloat((objects.count + 2) / 3) * 140 + 16, 440))
+        .childScrollBar()
+        // 中身が少ないときは、低くする（4列として数える）。多いときは、画面の 6割まで。
+        .frame(height: min(CGFloat((objects.count + 3) / 4) * 200 + 20, 620))
       }
     }
   }
@@ -102,7 +106,7 @@ enum ToyBoxPresenter {
     let store = ProgressStore.shared
     // 閉じるのは、右上の「×」・後ろを押す・下へ払う（D216）。
     PopPresenter.shared.show(
-      id: "toyBox", dismissesOnBackdrop: true, closeIdentifier: "toyBoxClose"
+      id: "toyBox", dismissesOnBackdrop: true, closeIdentifier: "toyBoxClose", maxWidth: 940
     ) {
       ToyBoxPanel(
         objects: store.board.boxed(groups),

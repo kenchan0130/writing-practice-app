@@ -16,13 +16,15 @@ final class PopPresenter {
   /// 右上の丸い「×」を出すか（後ろを押して閉じてよいものは、初めから出す）。
   private(set) var showsClose = false
   private(set) var closeIdentifier = "popClose"
+  /// カードの幅の上限（ふつうは 600。中身が多いもの〔おもちゃばこ〕は広くする）。
+  private(set) var maxWidth: CGFloat = 600
   private var onDismiss: (() -> Void)?
 
   /// ダイアログを出す。`id` が同じものを出し直すと置きかえる。
   func show<Content: View>(
     id: String, dismissesOnBackdrop: Bool = false,
     closeIdentifier: String = "popClose", sound: SoundPlayer.Effect? = .dialog,
-    onDismiss: (() -> Void)? = nil,
+    maxWidth: CGFloat = 600, onDismiss: (() -> Void)? = nil,
     @ViewBuilder content: () -> Content
   ) {
     if self.id != id, let sound { SoundPlayer.shared.play(sound) }
@@ -31,6 +33,7 @@ final class PopPresenter {
     self.dismissesOnBackdrop = dismissesOnBackdrop
     self.showsClose = dismissesOnBackdrop
     self.closeIdentifier = closeIdentifier
+    self.maxWidth = maxWidth
     self.onDismiss = onDismiss
   }
 
@@ -101,7 +104,7 @@ struct PopHost: View {
     content
       .padding(32)
       .padding(.top, presenter.showsClose ? 24 : 0)
-      .frame(maxWidth: 600)
+      .frame(maxWidth: presenter.maxWidth)
       .background(
         Theme.paper, in: .rect(cornerRadius: Theme.Radius.large, style: .continuous)
       )

@@ -7,7 +7,7 @@ import SwiftUI
 /// - 紙の縁にくっつけた帯 = 紙に効く（もどす・けす・ペン）。
 /// - 紙の下のまん中 = 進む（できた！／つぎの もじ。色がつくのは、この1つだけ）。
 ///
-/// 書く場所の横のパネル。その行の字の小さな表と、キャラクターとひとこと・きく・みる。
+/// 書く場所の横のパネル。その行の字の小さな表と、キャラクターとひとこと・きく・かきじゅん。
 /// 横向きでは縦に並べて書く手と反対の側に、縦向きでは「←」の右に1段で出す。
 struct WritingPanel: View {
   var model: WritingModel
@@ -95,7 +95,7 @@ struct LetterActions: View {
         model.announceLetter()
       }
       .accessibilityIdentifier("speakButton")
-      SquareActionButton(symbol: "eye.fill", title: "みる", enabled: model.canWatch) {
+      SquareActionButton(symbol: "hand.draw.fill", title: "かきじゅん", enabled: model.canWatch) {
         model.watch()
       }
       .accessibilityIdentifier("watchButton")
@@ -117,10 +117,12 @@ struct SquareActionButton: View {
     } label: {
       VStack(spacing: 4) {
         Image(systemName: symbol).font(.system(size: 36, weight: .bold))
-        Text(title).font(.ui(22, bold: true))
+        // 字は ボタンのふちに つかないよう、左右に すきまを あける（「かきじゅん」も入る幅。D222）。
+        Text(title).font(.ui(22, bold: true)).lineLimit(1).minimumScaleFactor(0.7)
+          .padding(.horizontal, 10)
       }
       .foregroundStyle(Theme.ink)
-      .frame(width: 104, height: 104)
+      .frame(width: 128, height: 104)
       .background(.white, in: .rect(cornerRadius: Theme.Radius.button))
       .softShadow()
     }
@@ -191,7 +193,7 @@ struct GoButton: View {
       Button(action: action) {
         HStack(spacing: 12) {
           Image(systemName: systemImage).font(.system(size: compact ? 30 : 36, weight: .bold))
-          Text(title).font(.ui(compact ? 26 : 30, bold: true)).lineLimit(1)
+          Text(title).font(.ui(compact ? 26 : 30, bold: true)).lineLimit(1).minimumScaleFactor(0.5)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, compact ? 20 : 32)
@@ -222,7 +224,7 @@ private struct RowCell: View {
   var body: some View {
     Button(action: action) {
       Text(String(char))
-        .font(.learning(size * 0.52))
+        .learningCentered(size * 0.52)
         .foregroundStyle(locked ? Theme.inkSoft : Theme.ink)
         .frame(width: size, height: size)
         .background(.white.opacity(locked ? 0.55 : 1), in: .rect(cornerRadius: Theme.Radius.cell))
@@ -239,7 +241,7 @@ private struct RowCell: View {
   }
 }
 
-/// キャラクターとひとこと・きく・みる（D134・D150・D216・D218）。
+/// キャラクターとひとこと・きく・かきじゅん（D134・D150・D216・D218）。
 /// 「きく」「みる」は、キャラクターの横に、白地に茶色の絵で置く。
 struct WritingHelper: View {
   var model: WritingModel

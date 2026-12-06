@@ -76,7 +76,7 @@ struct PictureCard: View {
         .accessibilityHidden(true)
         Group {
           if locked {
-            SleepingMark(size: 34)
+            LockMark(size: 34)
           } else {
             Text(title)
               .font(font)
@@ -102,7 +102,7 @@ struct PictureCard: View {
     }
     .buttonStyle(CardButtonStyle())
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(locked ? String(localized: "ねむっている ことば") : title)
+    .accessibilityLabel(locked ? String(localized: "かぎの かかった ことば") : title)
     .accessibilityAddTraits(.isButton)
   }
 }
@@ -210,6 +210,7 @@ struct PlacesView: View {
           .padding(.vertical, 12)
           .padding(.bottom, 24)
         }
+        .childScrollBar()
       }
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -306,6 +307,7 @@ struct ThemesView: View {
             .padding(.vertical, 12)
             .padding(.bottom, 24)
           }
+          .childScrollBar()
         }
       }
     }
@@ -387,6 +389,7 @@ struct WordCardsView: View {
             .padding(.bottom, 24)
             .padding(.horizontal, 24)
           }
+          .childScrollBar()
         }
       }
     }

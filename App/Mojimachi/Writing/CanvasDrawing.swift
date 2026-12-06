@@ -106,8 +106,8 @@ enum CanvasDrawing {
     }
   }
 
-  /// 「みる」の書き順のアニメーション（D211）。`elapsed` は始めてからの秒数。
-  /// ① と、どのステップでも押せる「みる」ボタンで共通。
+  /// 「かきじゅん」の書き順のアニメーション（D211）。`elapsed` は始めてからの秒数。
+  /// ① と、どのステップでも押せる「かきじゅん」ボタンで共通。
   static func watch(
     _ strokes: [CharacterData.Stroke], elapsed: Double, in context: inout GraphicsContext,
     scale: Double
@@ -134,7 +134,7 @@ enum CanvasDrawing {
   static var watchDuration: Double { 0.9 * ProgressStore.shared.modelSpeed.factor }
   static let watchGap = 0.3
 
-  /// 「みる」の全体の秒数。
+  /// 「かきじゅん」の全体の秒数。
   static func watchTotal(strokeCount: Int) -> Double {
     Double(strokeCount) * (watchDuration + watchGap)
   }

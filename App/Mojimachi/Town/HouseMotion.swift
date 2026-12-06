@@ -64,7 +64,9 @@ enum HouseMotion {
     let top = point(in: thing, x: content.midX, yFromTop: content.minY)
     let side = thing.size.height
     let seconds = duration(of: use)
-    func pose(_ texture: SKTexture) -> SKAction { .setTexture(texture, resize: false) }
+    // `SKAction.setTexture(_:resize: false)` でも絵の大きさ（320）に変わってしまうことがあるので、
+    // 絵だけを差しかえる（大きさは そのまま）。
+    func pose(_ texture: SKTexture) -> SKAction { .run { [weak hero] in hero?.texture = texture } }
     func hop(_ height: CGFloat = 0.12) -> SKAction {
       let up = SKAction.moveBy(x: 0, y: hero.size.height * height, duration: 0.16)
       up.timingMode = .easeOut

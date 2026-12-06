@@ -336,7 +336,7 @@ private struct MapCell: View {
     Button(action: action) {
       // 小さい字（ゃ・っ など）は、字を小さくして左下に寄せ、ふつうの字と見分けられるようにする。
       Text(String(char))
-        .font(.learning(min(size.width, size.height) * (isSmallKana ? 0.36 : 0.5) * 1.1))
+        .learningCentered(min(size.width, size.height) * (isSmallKana ? 0.36 : 0.5) * 1.1)
         .foregroundStyle(locked ? Theme.inkSoft : Theme.ink)
         .frame(
           width: size.width - 8, height: size.height - 8,

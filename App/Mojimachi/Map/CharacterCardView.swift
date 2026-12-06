@@ -63,13 +63,17 @@ struct CharacterCardView: View {
         writeButton
         if hasWordSection {
           wordHeader
-          ScrollView(.vertical, showsIndicators: false) {
+          // ことばの格子は、この枠の中だけで動かす（枠の外に はみ出すと、「かく」や見出しの上を カードが すべって見える。D222）。
+          // 影が切れないよう、中に すきまを あける。
+          ScrollView {
             LazyVGrid(
               columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 2), spacing: 16
             ) { wordCards(width: nil) }
-            .padding(.bottom, 8)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 6)
+            .padding(.trailing, ChildScrollBar.width + 8)
           }
-          .scrollClipDisabled()
+          .childScrollBar(top: 10, bottom: 10)
         } else {
           Spacer(minLength: 0)
         }
@@ -109,7 +113,7 @@ struct CharacterCardView: View {
   private func paper(side: CGFloat) -> some View {
     Button(action: onWrite) {
       Text(String(char))
-        .font(.learning(side * 0.66))
+        .learningCentered(side * 0.66)
         .foregroundStyle(Theme.ink)
         .frame(width: side, height: side)
         .background(Theme.paper, in: .rect(cornerRadius: Theme.Radius.paper))
@@ -184,7 +188,7 @@ private struct WordCard: View {
   var body: some View {
     Button(action: action) {
       VStack(spacing: 8) {
-        // ねむっている見た目（D220）: 鍵のことばは、絵を うすい色のまま見せて「zzz」の印を付ける。
+        // 鍵の見た目（D220・D222）: 鍵のことばは、絵を うすい色のまま見せて「zzz」の印を付ける。
         Group {
           if locked {
             Image(WordArt.assetName(item)).resizable().scaledToFit().sleepingPicture()
@@ -195,18 +199,19 @@ private struct WordCard: View {
         .frame(height: 96)
         .accessibilityHidden(true)
         if locked {
-          SleepingMark(size: 30).frame(height: 38)
+          LockMark(size: 30).frame(height: 38)
         } else {
           Text(item.entry.text).font(.learning(30)).foregroundStyle(Theme.ink)
             .lineLimit(1).minimumScaleFactor(0.6)
         }
       }
       .padding(.horizontal, 8)
-      .frame(maxWidth: width == nil ? .infinity : width, minHeight: 170)
+      // 縦向きの横に流れる格子は、カードの幅を そろえる（ことばの長さで幅が変わると、2段の列が ずれて見える。D222）。
+      .frame(minWidth: width, maxWidth: width ?? .infinity, minHeight: 170)
       .background(Color(item.color).opacity(0.12), in: .rect(cornerRadius: Theme.Radius.card))
       .softShadow()
     }
     .buttonStyle(.childPress)
-    .accessibilityLabel(locked ? String(localized: "ねむっている ことば") : item.entry.text)
+    .accessibilityLabel(locked ? String(localized: "かぎの かかった ことば") : item.entry.text)
   }
 }

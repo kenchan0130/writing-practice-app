@@ -23,15 +23,17 @@ final class FlowShiritoriUITests: MojimachiUITestCase {
     XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10), "候補が出ない")
     XCTAssertGreaterThanOrEqual(cards.count, 2)
     XCTAssertLessThanOrEqual(cards.count, 3)
-    let picked = cards.firstMatch.label
-    cards.firstMatch.tap()
+    // 鍵のかかったカードが混ざることがあるので（D45）、書けるカードを選ぶ。
+    let writable = cards.matching(NSPredicate(format: "label != %@", "かぎの かかった ことば"))
+    let picked = writable.firstMatch.label
+    writable.firstMatch.tap()
     // 選んだことばだけを書く。書き終えたら「つぎへ」。
     XCTAssertTrue(wordHeader().waitForExistence(timeout: 10), "書く画面が出ない")
     XCTAssertEqual(wordHeader().label, picked)
     // 「←」で戻ると、選び直せる。
     tap(button("もどる"), "書く画面の ←")
-    XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 10), "しりとりへ戻らない")
-    cards.firstMatch.tap()
+    XCTAssertTrue(writable.firstMatch.waitForExistence(timeout: 10), "しりとりへ戻らない")
+    writable.firstMatch.tap()
     XCTAssertTrue(wordHeader().waitForExistence(timeout: 10))
     tap(button("つぎへ"), "つぎへ")
     // しりとりの画面に戻り、書いたことばが つながっている。

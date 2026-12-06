@@ -189,7 +189,14 @@ final class WordModel {
   }
 
   /// まちに置く（D53 の「動きまわる」型の試作）。
+  /// いまのことばの物を、もう まち（いえ・クローゼット）に置いたか。
+  private var placedCurrentWord = false
+
+  /// 書けたことばの物を置く。ことばが書けたときに すぐ置く（「まちを みる」を押さなくても増える。D222）。
+  /// 同じことばで2回は置かない。
   func placeInTown() {
+    guard !placedCurrentWord else { return }
+    placedCurrentWord = true
     // 空のことばは まちに置かない。書いた記録（WordRecord）から、まちの空が しばらく変わる（D172）。
     // 体のことばも置かない。書いた記録から、まちで主人公が その動きを見せる（D175）。
     guard kind != .sky, kind != .bodyAction else { return }
@@ -206,6 +213,7 @@ final class WordModel {
   }
 
   private func loadWord() {
+    placedCurrentWord = false
     judgeTask?.cancel()
     praiseTask?.cancel()
     watchTask?.cancel()
@@ -340,6 +348,7 @@ final class WordModel {
         SoundPlayer.shared.play(.praise)
         VoicePlayer.shared.speak(word)
         store.record(WordRecord(date: Date(), word: word))
+        placeInTown()
       }
     }
   }

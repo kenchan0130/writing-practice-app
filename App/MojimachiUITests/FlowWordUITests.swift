@@ -33,7 +33,7 @@ final class FlowWordUITests: MojimachiUITestCase {
     XCTAssertFalse(button("ねこ").exists, "書く画面に、ことばを選ぶ帯が残っている")
     XCTAssertFalse(button("くま").exists, "別のテーマのことばが出ている")
     XCTAssertTrue(button("きく").exists, "声のボタンが出ない")
-    XCTAssertTrue(button("みる").exists, "みる のボタンが出ない")
+    XCTAssertTrue(button("かきじゅん").exists, "かきじゅん のボタンが出ない")
     XCTAssertTrue(button("ペンの いろ").exists, "ペンの色のボタンが出ない")
     // 「←」で、ことばのカード → テーマ → まちの地図 → ホーム。
     tap(button("もどる"), "書く画面の ←")
@@ -50,7 +50,8 @@ final class FlowWordUITests: MojimachiUITestCase {
   @MainActor func testSingleThemePlaceSkipsThemes() {
     tap(button("ことば"), "ホームの ことば")
     // えきは たてもの（D174）、うみは さかな・かい（D201）が足されてテーマが増えたので、テーマが1つの うちゅう（D172）で確かめる。
-    tap(button("うちゅう"), "うちゅう")
+    // うちゅうは まちの地図の下の方にあるので、見える所まで スクロールする。
+    tap(revealButton("うちゅう"), "うちゅう")
     XCTAssertTrue(button("たいよう").waitForExistence(timeout: 10), "ことばのカードが出ない")
     XCTAssertTrue(button("うちゅうじん").exists)
     tap(button("たいよう"), "たいようのカード")
@@ -79,7 +80,7 @@ final class FlowWordUITests: MojimachiUITestCase {
     XCTAssertFalse(button("ねこ").exists, "日本語のカードが残っている")
     let dog = app.buttons["wordCard-dog"].firstMatch
     XCTAssertTrue(dog.exists, "鍵の dog のカードが出ない")
-    XCTAssertEqual(dog.label, "ねむっている ことば")
+    XCTAssertEqual(dog.label, "かぎの かかった ことば")
     tap(dog, "鍵の dog")
     XCTAssertTrue(app.staticTexts["lockTitle"].waitForExistence(timeout: 10), "鍵の画面が出ない")
     closeLockCard()

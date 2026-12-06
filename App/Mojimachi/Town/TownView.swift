@@ -8,13 +8,10 @@ import SwiftUI
 struct TownView: View {
   private let store = ProgressStore.shared
   @State private var scene: TownScene
+  @State private var sceneShown = false
 
-  /// いえ（いえの なか）へ行く。まちの中の いえの絵を おすと呼ぶ（D213）。nil なら、いえに入れない（はじめての流れのまち）。
-  var onHouse: (() -> Void)?
   /// 「ことば」へ行く。何もない まちに出す案内の絵から呼ぶ（D219）。nil なら、案内は出さない。
   var onKotoba: (() -> Void)?
-  /// 増えるたびに、いえが見える所へ すべっていく（いえのタブから まちのタブへ戻ったとき）。
-  var focusToken = 0
   /// いま見えているか。見えていないあいだは、絵を止め、傾き・声・空・体の記録を始めない（D220）。
   var isActive = true
   /// 見えたことが一度でもあるか（空・体・傾き・声は、はじめて見えたときに始める）。
@@ -32,15 +29,11 @@ struct TownView: View {
 
   /// - Parameters:
   ///   - startsWithStickers: ステッカーの入れ物を開いて始める（おたのしみ ボックスの「まちに はる」から）。
-  ///   - focusHouse: キャラクターのいえが見える所から始める（いえから「←」で戻ったとき。D213）。
   init(
-    startsWithStickers: Bool = false, focusHouse: Bool = false, focusToken: Int = 0,
-    onHouse: (() -> Void)? = nil, onKotoba: (() -> Void)? = nil, isActive: Bool = true
+    startsWithStickers: Bool = false, onKotoba: (() -> Void)? = nil, isActive: Bool = true
   ) {
     self.isActive = isActive
     let scene = TownScene()
-    scene.focusHouse = focusHouse
-    scene.canEnterHouse = onHouse != nil
     _scene = State(initialValue: scene)
     var stickers = startsWithStickers
     #if DEBUG
@@ -48,9 +41,7 @@ struct TownView: View {
       if UserDefaults.standard.bool(forKey: "stickerTray") { stickers = true }
     #endif
     _stickerMode = State(initialValue: stickers)
-    self.onHouse = onHouse
     self.onKotoba = onKotoba
-    self.focusToken = focusToken
   }
 
   /// まちに貼ってあるステッカー。
@@ -158,12 +149,17 @@ struct TownView: View {
     .ignoresSafeArea()
     .coordinateSpace(.named(StickerTray.space))
     .overlay { StickerGhost(drag: drag) }
-    .onChange(of: focusToken) { scene.glideToHouse() }
   }
 
   /// まちの絵（SpriteKit）。
   private func sceneView(size: CGSize) -> some View {
     SpriteView(scene: scene, isPaused: !isActive)
+      // 大きさが決まって絵ができてから、ふわっと見せる（作っている途中を見せない。D222）。
+      .opacity(sceneShown ? 1 : 0)
+      .task {
+        try? await Task.sleep(for: .milliseconds(120))
+        withAnimation(Motion.fade) { sceneShown = true }
+      }
       .onAppear {
         scene.size = size
         #if DEBUG
@@ -180,7 +176,6 @@ struct TownView: View {
       }
       .onDisappear {
         tilt.stop()
-        scene.onEnterHouse = nil
         scene.onPan = nil
       }
       .onChange(of: scenePhase) { _, phase in
@@ -201,8 +196,6 @@ struct TownView: View {
       .accessibilityAction(named: Text("ステッカーを 1まい はがす")) {
         if let last = townStickers.last { store.removeSticker(last.id) }
       }
-      // いえの絵は VoiceOver で選べないので、入る操作を別に用意する（D213）。
-      .accessibilityAction(named: Text("いえに はいる")) { onHouse?() }
       .onChange(of: store.placed) { scene.show(board: store.board) }
       .onChange(of: store.moves) { scene.show(board: store.board) }
       .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
@@ -247,7 +240,6 @@ struct TownView: View {
     let store = store
     let tilt = tilt
     scene.onStickerPeel = { id in store.removeSticker(id) }
-    scene.onEnterHouse = onHouse
     let scrolled = $hasScrolled
     scene.onPan = { if !scrolled.wrappedValue { scrolled.wrappedValue = true } }
     scene.tiltProvider = { [weak scene] in

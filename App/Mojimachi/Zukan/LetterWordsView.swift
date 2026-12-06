@@ -71,6 +71,7 @@ struct LetterWordsView: View {
           .padding(.vertical, 12)
           .padding(.bottom, 24)
         }
+        .childScrollBar()
       }
     }
     .overlay { CaptionBubble(onScreen: [message], top: BackButton.size + 24) }
