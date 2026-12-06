@@ -184,6 +184,18 @@ struct KanaRowTests {
     #expect(KanaTable.row(of: "ョ", script: .katakana)?.characters.contains("ー") == true)
   }
 
+  @Test("おすすめ順（§4.1）は、段階の順に並び、どの字も1回ずつ入る（D232）")
+  func recommendedOrder() {
+    #expect(String(KanaTable.recommendedOrder(.hiragana)).hasPrefix("くしつへのてこいりうとそ"))
+    #expect(String(KanaTable.recommendedOrder(.abc)).hasPrefix("LTIEFHANMK"))
+    #expect(KanaTable.recommendedOrder(.katakana) == KanaTable.practiceOrder(.katakana))
+    for script in KanaScript.allCases {
+      let order = KanaTable.recommendedOrder(script)
+      #expect(Set(order) == Set(KanaTable.all(script)))
+      #expect(order.count == KanaTable.all(script).count)
+    }
+  }
+
   @Test("次の字へ進む順は、あいうえお・かきくけこ…の順（D192）")
   func practiceOrder() {
     let hira = String(KanaTable.practiceOrder(.hiragana))

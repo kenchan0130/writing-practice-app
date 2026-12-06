@@ -1,4 +1,5 @@
 import ContentModel
+import JudgeKit
 import RecordKit
 import SwiftUI
 
@@ -34,6 +35,7 @@ struct WritingPanel: View {
           VStack(spacing: 16) {
             rowTable(columns: 3, cell: verticalCell)
             Spacer(minLength: 16)
+            StepPath(model: model, vertical: true)
             WritingHelper(model: model, vertical: true, width: width)
           }
           .padding(.bottom, 16)
@@ -64,6 +66,7 @@ struct WritingPanel: View {
   @ViewBuilder
   private func rowTable(columns: Int, cell: CGFloat) -> some View {
     if let row = model.currentRow {
+      let earned = model.hanamaruIDs
       let count = vertical ? columns : min(row.characters.count, columns)
       LazyVGrid(
         columns: Array(repeating: GridItem(.fixed(cell), spacing: 8), count: count),
@@ -72,7 +75,8 @@ struct WritingPanel: View {
         ForEach(row.characters, id: \.self) { char in
           RowCell(
             char: char, locked: model.isLocked(char),
-            current: char == model.currentChar, size: cell
+            current: char == model.currentChar, size: cell,
+            hanamaru: model.hasHanamaru(char, in: earned)
           ) {
             if model.isLocked(char) { onLockedTap() } else { model.jump(to: char) }
           }
@@ -219,6 +223,8 @@ private struct RowCell: View {
   var locked: Bool
   var current: Bool
   var size: CGFloat
+  /// はなまるをもらった字は、すみに小さな赤い はなまる（D232）。
+  var hanamaru = false
   var action: () -> Void
 
   var body: some View {
@@ -233,10 +239,17 @@ private struct RowCell: View {
             RoundedRectangle(cornerRadius: Theme.Radius.cell).stroke(Theme.accent, lineWidth: 5)
           }
         }
+        .overlay(alignment: .topTrailing) {
+          if hanamaru {
+            RedPenMark(rating: .hanamaru, t: 10, side: size * 0.42)
+              .padding(4).allowsHitTesting(false)
+          }
+        }
         .contentShape(.rect)
     }
     .buttonStyle(.childPress)
     .accessibilityLabel(String(char))
+    .accessibilityValue(hanamaru ? "はなまる" : "")
     .accessibilityAddTraits(current ? .isSelected : [])
   }
 }

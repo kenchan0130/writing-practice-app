@@ -171,7 +171,7 @@ struct WordWritingView: View {
     if let caption = VoicePlayer.shared.caption { return caption }
     if model.wordDone { return "じょうずに かけたね！" }
     if let notice = model.notice { return notice }
-    if model.missResult != nil { return WritingModel.message(for: .shape) }
+    if model.missResult != nil { return "ここを みてみよう" }
     switch model.mode {
     case .nazoru: return "ここから かいてみよう"
     case .usuku: return "おもいだして かいてみよう"

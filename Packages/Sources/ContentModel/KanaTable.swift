@@ -124,6 +124,34 @@ public enum KanaTable {
     rows(script).flatMap(\.characters)
   }
 
+  /// 練習のおすすめ順の段階（§4.1。D37）。1つの文字列が1つの段階。
+  /// ひらがなは §4.1 の表、アルファベットと数字は `Content/Packs/abc/pack.json` の `order`。
+  /// カタカナは、おすすめ順がまだ決まっていないので、空（あいうえお順になる）。
+  public static func recommendedStages(_ script: KanaScript) -> [String] {
+    switch script {
+    case .hiragana:
+      ["くしつへのてこいり", "うとそひんるらや", "たにさきけかせめ", "はまもよろみえわ", "あおなゆすちれぬ", "ほねむふを"]
+    case .katakana:
+      []
+    case .abc:
+      [
+        "LTIEFH", "ANMK", "VWXYZ", "OCGQ", "DPBR", "UJS", "lit", "oce", "ads", "nmr", "hb", "uvwxz",
+        "fkp", "gjy", "q", "1740", "235", "68", "9",
+      ]
+    }
+  }
+
+  /// 練習のおすすめ順に並べた字（D37。§4.1）。段階の中は書いてある順、段階にない字（濁音・小さい字など）は、
+  /// 最後に あいうえお順（`practiceOrder`）で付ける。
+  public static func recommendedOrder(_ script: KanaScript) -> [Character] {
+    let staged = recommendedStages(script).flatMap { Array($0) }
+    let inTable = Set(all(script))
+    var seen: Set<Character> = []
+    var result = staged.filter { inTable.contains($0) && seen.insert($0).inserted }
+    result += practiceOrder(script).filter { seen.insert($0).inserted }
+    return result
+  }
+
   /// 文字のデータの ID（例: そ → `hira.305d`）。
   public static func characterID(_ char: Character, script: KanaScript) -> String? {
     guard let scalar = char.unicodeScalars.first else { return nil }

@@ -1,5 +1,6 @@
 import ContentModel
 import EntitlementKit
+import JudgeKit
 import RecordKit
 import SwiftUI
 
@@ -70,8 +71,79 @@ struct MapView: View {
   var onTrialWord: (String) -> Void = { _ in }
   private let store = ProgressStore.shared
   private let purchases = PurchaseStore.shared
+  /// いま ごほうびを見せている行の先頭の字（D232）。
+  @State private var celebratedHead: Character?
+  @State private var celebrationStart = Date()
+
+  /// はなまるをもらった字の ID と、その表で使う目印（D232）。1回の描画で1度だけ計算する。
+  private struct Marks {
+    var earned: Set<String>
+    var rowHeads: Set<Character>
+    var next: Character?
+  }
+
+  private func marks() -> Marks {
+    let script = selection.script
+    let earned = store.mastered
+    func done(_ char: Character) -> Bool {
+      KanaTable.characterID(char, script: script).map(earned.contains) ?? false
+    }
+    let rows = KanaTable.rows(script)
+    var heads: Set<Character> = []
+    if script != .abc {
+      for row in rows where !row.characters.isEmpty && row.characters.allSatisfy(done) {
+        heads.insert(row.head)
+      }
+    }
+    // 次に練習する字: おすすめ順（§4.1）で、まだ はなまるでなく、鍵のかかっていない最初の字（D232）。
+    let next = KanaTable.recommendedOrder(script).first { !done($0) && !isLocked($0) }
+    return Marks(earned: earned, rowHeads: heads, next: next)
+  }
+
+  /// 行がぜんぶ はなまるになったら、1度だけ ごほうび（まちの物は出さない。D232）。
+  private func celebrateNewRows() {
+    let heads = marks().rowHeads
+    let key = "celebratedRows.\(store.currentProfileID.uuidString).\(selection.script.rawValue)"
+    let known = Set((UserDefaults.standard.stringArray(forKey: key) ?? []).compactMap(\.first))
+    let fresh = heads.subtracting(known)
+    guard let head = fresh.sorted().first else { return }
+    UserDefaults.standard.set(Array(heads.union(known)).map(String.init), forKey: key)
+    celebrationStart = Date()
+    celebratedHead = head
+    SoundPlayer.shared.play(.sparkle)
+    Task {
+      try? await Task.sleep(for: .seconds(3))
+      if celebratedHead == head { celebratedHead = nil }
+    }
+  }
 
   var body: some View {
+    mapBody
+      .overlay { rowCelebration }
+      .onAppear { celebrateNewRows() }
+      .onChange(of: selection.script) { _, _ in celebrateNewRows() }
+  }
+
+  @ViewBuilder
+  private var rowCelebration: some View {
+    if let head = celebratedHead {
+      TimelineView(.animation) { timeline in
+        let t = timeline.date.timeIntervalSince(celebrationStart)
+        ZStack {
+          Confetti(time: t).frame(width: 700, height: 700)
+          Text("「\(String(head))」の ぎょう ぜんぶ はなまる！")
+            .font(.ui(36, bold: true)).foregroundStyle(Theme.ink)
+            .padding(.horizontal, 28).padding(.vertical, 18)
+            .background(.white, in: .capsule).softShadow()
+        }
+      }
+      .allowsHitTesting(false)
+      .transition(.opacity)
+      .accessibilityIdentifier("rowCelebration")
+    }
+  }
+
+  private var mapBody: some View {
     GeometryReader { proxy in
       // ABC は1段7字（D180）。
       let columns = selection.script == .abc ? AbcTable.lettersPerRow : 10
@@ -237,13 +309,16 @@ struct MapView: View {
 
   /// アルファベットと数字の表（D180）。左から右に読む。
   private func abcGridView(_ grid: KanaGrid, cell: MapCellSize) -> some View {
-    VStack(spacing: MapLayout.gap) {
+    let marks = marks()
+    return VStack(spacing: MapLayout.gap) {
       ForEach(Array(grid.cells.enumerated()), id: \.offset) { _, row in
         HStack(spacing: MapLayout.gap) {
           ForEach(Array(row.enumerated()), id: \.offset) { _, char in
             if let char {
               MapCell(
-                char: char, size: cell, locked: isLocked(char)
+                char: char, size: cell, locked: isLocked(char),
+                hanamaru: hanamaru(char, marks), rowFlower: marks.rowHeads.contains(char),
+                isNext: marks.next == char
               ) { tapped(char) }
             } else {
               Color.clear.frame(width: cell.width, height: cell.height)
@@ -275,6 +350,7 @@ struct MapView: View {
   }
 
   private func gridView(_ grid: KanaGrid, cell: MapCellSize, wraps: Bool = false) -> some View {
+    let marks = marks()
     let columns = grid.columnCount
     let rows = wraps ? grid.wrappedRightToLeft(perRow: 6).cells : grid.cells
     return VStack(spacing: MapLayout.gap) {
@@ -283,7 +359,9 @@ struct MapView: View {
           ForEach(Array(row.enumerated()), id: \.offset) { _, char in
             if let char {
               MapCell(
-                char: char, size: cell, locked: isLocked(char)
+                char: char, size: cell, locked: isLocked(char),
+                hanamaru: hanamaru(char, marks), rowFlower: marks.rowHeads.contains(char),
+                isNext: marks.next == char
               ) { tapped(char) }
             } else {
               Color.clear.frame(width: cell.width, height: cell.height)
@@ -312,6 +390,10 @@ struct MapView: View {
     !purchases.entitlements.canWrite(char, in: selection.script.entitlementScript)
   }
 
+  private func hanamaru(_ char: Character, _ marks: Marks) -> Bool {
+    KanaTable.characterID(char, script: selection.script).map(marks.earned.contains) ?? false
+  }
+
   private func tapped(_ char: Character) {
     if isLocked(char) {
       onLocked(selection.script.entitlementScript)
@@ -327,7 +409,16 @@ private struct MapCell: View {
   var char: Character
   var size: MapCellSize
   var locked: Bool
+  /// はなまるをもらった字は、すみに小さな赤い はなまる（D232）。
+  var hanamaru = false
+  /// 行がぜんぶ はなまるになった行の先頭の字には、花を付ける（D232）。
+  var rowFlower = false
+  /// 次に練習する字は、そっと はねる（D232）。
+  var isNext = false
   var action: () -> Void
+
+  @State private var bounce: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private static let smallKana: Set<Character> = Set("ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ")
   private var isSmallKana: Bool { Self.smallKana.contains(char) }
@@ -350,12 +441,49 @@ private struct MapCell: View {
           Color.white.opacity(locked ? 0.3 : 0.9), in: .rect(cornerRadius: Theme.Radius.cell)
         )
         .opacity(locked ? 0.6 : 1)
+        .overlay(alignment: .topTrailing) {
+          if hanamaru {
+            RedPenMark(rating: .hanamaru, t: 10, side: min(size.width, size.height) * 0.4)
+              .padding(2).allowsHitTesting(false)
+          }
+        }
+        .overlay(alignment: .topLeading) {
+          if rowFlower { RowFlower().frame(width: 30, height: 30).allowsHitTesting(false) }
+        }
         .frame(width: size.width, height: size.height)
+        .offset(y: bounce)
         .contentShape(.rect)
     }
     .buttonStyle(.childPress)
+    .onAppear { startBounce() }
+    .onChange(of: isNext) { _, _ in startBounce() }
     .accessibilityLabel(String(char))
-    .accessibilityValue(locked ? String(localized: "ロックされています") : "")
+    .accessibilityValue(
+      locked ? String(localized: "ロックされています") : (hanamaru ? "はなまる" : (isNext ? "つぎ" : ""))
+    )
+  }
+
+  /// 次に練習する字は、ゆっくり はねる。動きを減らす設定と UI テストのときは動かさない。
+  private func startBounce() {
+    guard isNext, !reduceMotion, !UITesting.isOn else {
+      bounce = 0
+      return
+    }
+    withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { bounce = -8 }
+  }
+}
+
+/// 行の先頭の字に付く、小さな花（その行がぜんぶ はなまる。D232）。
+private struct RowFlower: View {
+  var body: some View {
+    ZStack {
+      ForEach(0..<5, id: \.self) { petal in
+        Circle().fill(Theme.pink).frame(width: 11, height: 11)
+          .offset(y: -8).rotationEffect(.degrees(Double(petal) * 72))
+      }
+      Circle().fill(Theme.yellow).frame(width: 10, height: 10)
+    }
+    .accessibilityHidden(true)
   }
 }
 

@@ -47,6 +47,7 @@ struct WritingCanvasView: View {
                 .padding(.leading, Self.backSlot)
                 .frame(height: 104)
               WritingHelper(model: model, vertical: false)
+              StepPath(model: model, vertical: false)
             } else {
               statusLine
             }
@@ -288,9 +289,17 @@ struct WritingCanvasView: View {
       .overlay {
         if model.showsCelebration, let rating = model.finishedRating {
           PaperCelebration(
-            rating: rating, apples: model.appleCount, frozenAt: Self.frozenCelebration
+            rating: rating, apples: model.appleCount, sparkle: model.sparkle,
+            frozenAt: Self.frozenCelebration
           )
           .accessibilityIdentifier("celebration")
+        }
+      }
+      .overlay(alignment: .topTrailing) {
+        // にじゅうまるで終えた回は、紙に小さな にじゅうまるの印だけを出す（紙ふぶきなし。D232）。
+        if model.rescued, model.finishedRating == .nijumaru {
+          RescueMark()
+            .accessibilityIdentifier("rescueMark")
         }
       }
       .overlay {

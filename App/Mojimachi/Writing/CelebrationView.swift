@@ -10,6 +10,8 @@ struct PaperCelebration: View {
   /// すうじ あそび: まちに出したりんごの数（D45・D67）。0 なら出さない。
   var apples = 0
   var compact = false
+  /// 余裕のある はなまる: きらきらを足す（評価は変えない。D232）。
+  var sparkle = false
   /// 確かめ用: この秒数で止めて見せる。nil なら動かす。
   var frozenAt: Double?
 
@@ -24,14 +26,6 @@ struct PaperCelebration: View {
     }
   }
 
-  static func stars(_ rating: Rating) -> Int {
-    switch rating {
-    case .maru: 1
-    case .nijumaru: 2
-    case .hanamaru: 3
-    }
-  }
-
   var body: some View {
     GeometryReader { proxy in
       let side = min(proxy.size.width, proxy.size.height)
@@ -39,6 +33,7 @@ struct PaperCelebration: View {
         let t = reduceMotion ? 10 : (frozenAt ?? timeline.date.timeIntervalSince(started))
         ZStack {
           RedPenMark(rating: rating, t: t, side: side)
+          if sparkle { sparkles(t: t, side: side) }
           if apples > 0 { applesRow(t: t, side: side) }
         }
         .frame(width: proxy.size.width, height: proxy.size.height)
@@ -72,16 +67,14 @@ struct PaperCelebration: View {
     let appear = min(max((t - 0.5) / 0.35, 0), 1)
     let unit = max(min(side / 640, 1.2), 0.55)
     return HStack(spacing: 12 * unit) {
-      HStack(spacing: 4 * unit) {
-        ForEach(0..<3, id: \.self) { index in
-          let shown = index < Self.stars(rating)
-          let pop = min(max((t - 0.55 - Double(index) * 0.15) / 0.25, 0), 1)
-          Image(systemName: shown ? "star.fill" : "star")
-            .font(.system(size: 38 * unit, weight: .bold))
-            .foregroundStyle(shown ? Theme.yellow : Theme.inkSoft.opacity(0.4))
-            .scaleEffect(shown ? 0.4 + 0.6 * pop + 0.25 * sin(pop * .pi) : 1)
-            .opacity(shown ? pop : 1)
-        }
+      // 点数の星は出さない（どこまで進めたかを赤ペンの まるで見せる。D232）。ことばの小さなごほうびは、星を1つだけ。
+      if compact {
+        let pop = min(max((t - 0.55) / 0.25, 0), 1)
+        Image(systemName: "star.fill")
+          .font(.system(size: 38 * unit, weight: .bold))
+          .foregroundStyle(Theme.yellow)
+          .scaleEffect(0.4 + 0.6 * pop + 0.25 * sin(pop * .pi))
+          .opacity(pop)
       }
       if !compact {
         Text(Self.praise(rating))
@@ -98,6 +91,26 @@ struct PaperCelebration: View {
     .scaleEffect(0.5 + 0.5 * appear, anchor: .top)
     .opacity(appear)
     .padding(.top, 14)
+  }
+
+  /// はなまるのまわりに、小さなきらきらが順にまたたく（D232）。
+  private func sparkles(t: Double, side: CGFloat) -> some View {
+    let spots: [(CGFloat, CGFloat, Double)] = [
+      (-0.36, -0.30, 0), (0.38, -0.26, 0.15), (-0.40, 0.22, 0.3), (0.34, 0.34, 0.45),
+    ]
+    return ZStack {
+      ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
+        let phase = min(max((t - 0.9 - spot.2) / 0.3, 0), 1)
+        let twinkle = reduceMotion ? 1 : 0.75 + 0.25 * sin(t * 6 + spot.2 * 10)
+        Image(systemName: "sparkle")
+          .font(.system(size: side * 0.07, weight: .bold))
+          .foregroundStyle(Theme.yellow)
+          .scaleEffect((0.4 + 0.6 * phase) * twinkle)
+          .opacity(phase)
+          .offset(x: spot.0 * side, y: spot.1 * side)
+      }
+    }
+    .accessibilityHidden(true)
   }
 
   private func applesRow(t: Double, side: CGFloat) -> some View {
@@ -118,16 +131,34 @@ struct PaperCelebration: View {
   }
 }
 
+/// にじゅうまるで終えた回に、紙のすみに出す小さな印（紙ふぶき・星・ほめ言葉はなし。D232）。
+struct RescueMark: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var started = Date()
+
+  var body: some View {
+    TimelineView(.animation(paused: reduceMotion)) { timeline in
+      let t = reduceMotion ? 10 : timeline.date.timeIntervalSince(started)
+      RedPenMark(rating: .nijumaru, t: t, side: 96)
+        .frame(width: 96, height: 96)
+    }
+    .padding(18)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
 /// 赤ペンで手描きした まる（D218）。ぐるっと描き、書き終わりは少し重なる。
 /// はなまるは外にはなびら、にじゅうまるは二重の丸。機械で描いた丸でなく、ゆれのある線。
-private struct RedPenMark: View {
+struct RedPenMark: View {
   var rating: Rating
   var t: Double
   var side: CGFloat
 
   var body: some View {
     let unit = side
-    let width = max(unit * 0.022, 7)
+    // 小さな印（石・表の字）は、線を細くして つぶれないようにする（D232）。
+    let width = side < 120 ? max(unit * 0.07, 2.5) : max(unit * 0.022, 7)
     let main = min(max(t / 0.55, 0), 1)
     ZStack {
       switch rating {
