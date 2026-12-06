@@ -4,7 +4,7 @@ import XCTest
 /// 向きは DEBUG の起動の引数 `-orientation landscape` で決める。
 final class LandscapeUITests: MojimachiUITestCase {
   override var extraLaunchArguments: [String] {
-    ["-orientation", "landscape", "-seedRecords", "3", "-seedGrowth", "YES"]
+    ["-orientation", "landscape", "-seedRecords", "3", "-seedGrowth", "YES", "-seedStickers", "1"]
   }
 
   @MainActor override func setUp() async throws {
@@ -39,7 +39,7 @@ final class LandscapeUITests: MojimachiUITestCase {
     assertOnScreen(button("もじ"), "ホームの もじ")
     assertIsLandscape()
     assertOnScreen(button("ことば"), "ホームの ことば")
-    assertOnScreen(button("プレゼント"), "ホームの プレゼント")
+    assertOnScreen(button("コレクション"), "ホームの コレクション")
     // 横向きは、左にキャラクター、右に もじ と ことば（D219）。
     let window = app.windows.firstMatch.frame
     XCTAssertGreaterThan(button("もじ").frame.minX, window.midX - 1, "もじ が右半分にない")

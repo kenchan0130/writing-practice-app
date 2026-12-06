@@ -12,8 +12,6 @@ struct TownView: View {
   /// 1度 描き終えたか（描く前に止めると、見せたとき 空のままになる）。
   @State private var drawn = false
 
-  /// 「ことば」へ行く。何もない まちに出す案内の絵から呼ぶ（D219）。nil なら、案内は出さない。
-  var onKotoba: (() -> Void)?
   /// いま見えているか。見えていないあいだは、絵を止め、傾き・声・空・体の記録を始めない（D220）。
   var isActive = true
   /// 見えたことが一度でもあるか（空・体・傾き・声は、はじめて見えたときに始める）。
@@ -32,7 +30,7 @@ struct TownView: View {
   /// - Parameters:
   ///   - startsWithStickers: ステッカーの入れ物を開いて始める（おたのしみ ボックスの「まちに はる」から）。
   init(
-    startsWithStickers: Bool = false, onKotoba: (() -> Void)? = nil, isActive: Bool = true
+    startsWithStickers: Bool = false, isActive: Bool = true
   ) {
     self.isActive = isActive
     let scene = TownScene()
@@ -43,7 +41,6 @@ struct TownView: View {
       if UserDefaults.standard.bool(forKey: "stickerTray") { stickers = true }
     #endif
     _stickerMode = State(initialValue: stickers)
-    self.onKotoba = onKotoba
   }
 
   /// まちに貼ってあるステッカー。
@@ -121,19 +118,11 @@ struct TownView: View {
       canPlay: { PurchaseStore.shared.entitlements.canPlayNumber($0) })
   }
 
-  /// 何もない まち（物もステッカーも ない）か。案内の絵を出す。
-  private var isEmpty: Bool { store.placed.isEmpty && store.stickers.isEmpty }
-
   var body: some View {
     // 絵は、画面いっぱい（端から端、下まで）。上の「←」・タブと、下の入れ物・ボタンは、絵の上に浮かせる（D219）。
     GeometryReader { proxy in
       ZStack(alignment: .bottom) {
         sceneView(size: proxy.size)
-        if onKotoba != nil, isEmpty, !stickerMode {
-          EmptyTownHint(onKotoba: { onKotoba?() })
-            .padding(.bottom, max(proxy.safeAreaInsets.bottom, 24) + 24)
-            .transition(.opacity)
-        }
         if !hasScrolled, !stickerMode, scene.worldWidth > proxy.size.width * scene.zoom * 1.05 {
           ScrollHint()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
@@ -275,41 +264,6 @@ struct TownView: View {
   }
 
   private static var saidSleepy = false
-}
-
-/// 何もない まちに出す案内（D219）。主人公と、ひとこと、「ことば」へ行ける絵。
-private struct EmptyTownHint: View {
-  var onKotoba: () -> Void
-
-  var body: some View {
-    VStack(spacing: 8) {
-      SpeechBubble(tail: .down, tilt: -2) {
-        Text("ことばを かくと、\nここに でてくるよ")
-          .font(.ui(32, bold: true))
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      .accessibilityIdentifier("townEmptyHint")
-      HStack(alignment: .bottom, spacing: 24) {
-        MainCharacterArt(character: ProgressStore.shared.mainCharacter, size: 190)
-        Button(action: onKotoba) {
-          VStack(spacing: 4) {
-            Image("part-home-kotoba")
-              .resizable().scaledToFit()
-              .frame(width: 110, height: 110)
-              .accessibilityHidden(true)
-            Text("ことば").font(.ui(28, bold: true)).foregroundStyle(Theme.ink)
-          }
-          .frame(width: 164, height: 170)
-          .background(.white, in: .rect(cornerRadius: Theme.Radius.medium, style: .continuous))
-          .softShadow()
-          .contentShape(.rect)
-        }
-        .buttonStyle(.childPress)
-        .accessibilityLabel("ことば")
-        .accessibilityIdentifier("townEmptyKotoba")
-      }
-    }
-  }
 }
 
 /// まちが横に動かせると知らせる、右はしの矢印（動かすと消える）。

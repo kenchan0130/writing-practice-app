@@ -5,7 +5,11 @@ final class FlowTownLockUITests: MojimachiUITestCase {
   // MARK: - 3. まち
 
   @MainActor func testTownAndBack() {
-    tap(button("プレゼント"), "ホームの プレゼント")
+    // 何も集めていないあいだは、コレクションの ボタンが出ない（D229）。物を置いて、起動しなおす。
+    app.terminate()
+    app.launchArguments += ["-seedTown", "YES"]
+    app.launch()
+    tap(button("コレクション"), "ホームの コレクション")
     XCTAssertTrue(
       app.descendants(matching: .any)["tabTown"].firstMatch.waitForExistence(timeout: 10),
       "まちの タブが出ない")

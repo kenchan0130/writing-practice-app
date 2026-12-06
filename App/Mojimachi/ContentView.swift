@@ -397,8 +397,7 @@ struct ContentView: View {
             onCloset: {
               closetFromHouse = true
               self.screen = .closet
-            },
-            onKotoba: { goToWords() })
+            })
         } else {
           content(screen)
         }
