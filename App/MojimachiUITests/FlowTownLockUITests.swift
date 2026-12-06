@@ -27,9 +27,14 @@ final class FlowTownLockUITests: MojimachiUITestCase {
     let title = app.staticTexts["lockTitle"]
     XCTAssertTrue(title.waitForExistence(timeout: 10), "鍵の画面が出ない")
     XCTAssertEqual(title.label, "この もじは まだ ねむっているよ")
-    XCTAssertTrue(button("おとなのひとに おねがいする").exists, "おねがいのボタンが出ない")
+    XCTAssertTrue(button("おとなのひとへ").exists, "「おとなのひとへ」のボタンが出ない")
+    XCTAssertGreaterThanOrEqual(
+      button("おとなのひとへ").frame.height, 104, "ボタンが 104pt より低い")
     XCTAssertFalse(
-      app.staticTexts.matching(NSPredicate(format: "label CONTAINS '¥'")).firstMatch.exists)
+      app.staticTexts.matching(NSPredicate(format: "label CONTAINS '¥' OR label CONTAINS '円'"))
+        .firstMatch.exists, "価格が出ている")
+    XCTAssertFalse(
+      app.buttons.matching(NSPredicate(format: "label CONTAINS 'かう'")).firstMatch.exists)
     // 「×」で、何も記録せずに地図へ戻る。
     closeLockCard()
     XCTAssertTrue(button("ニ").waitForExistence(timeout: 10), "地図へ戻らない")

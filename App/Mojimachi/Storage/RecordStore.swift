@@ -554,23 +554,11 @@ final class RecordStore {
       })
   }
 
-  /// 全員のおねがい（D160）。まとめるのは `WishNotice.notices`。
-  func loadWishes() -> [Wish] {
-    fetch("WishRow").compactMap { row in
-      guard let id = row.value(forKey: "id") as? UUID,
-        let profile = row.value(forKey: "profileID") as? UUID,
-        let date = row.value(forKey: "date") as? Date,
-        let item = row.value(forKey: "item") as? String, !item.isEmpty
-      else { return nil }
-      return Wish(id: id, profileID: profile, item: item, date: date)
-    }
-  }
-
   /// 保存している行の数（保護者用の画面の「学習記録の管理」に出す）。
   func rowCount() -> Int {
     [
       "CharacterRecordRow", "WordRecordRow", "PlacedObjectRow", "ResetMarker", "ProfileRow",
-      "WishRow", "ToyBoxMoveRow", "StickerRow",
+      "ToyBoxMoveRow", "StickerRow",
     ].reduce(
       0
     ) {
@@ -650,26 +638,6 @@ final class RecordStore {
     save()
   }
 
-  /// 子どもの「おねがい」を1行足す（D160）。押すたびに足し、まとめるのは読むときに行う。
-  func append(_ wish: Wish) {
-    let row = NSEntityDescription.insertNewObject(forEntityName: "WishRow", into: context)
-    row.setValue(wish.profileID, forKey: "profileID")
-    row.setValue(wish.id, forKey: "id")
-    row.setValue(wish.date, forKey: "date")
-    row.setValue(wish.item, forKey: "item")
-    row.setValue(Self.dataVersion, forKey: "dataVersion")
-    save()
-  }
-
-  /// 保護者が「確認した」を押したとき、その子のそのものの おねがいを消す（D160）。
-  func deleteWishes(profile: UUID, item: String) {
-    for row in fetch("WishRow", profile: profile) where row.value(forKey: "item") as? String == item
-    {
-      context.delete(row)
-    }
-    save()
-  }
-
   /// 「記録だけリセット」（§6.3）。リセットの印を1行足す。
   func appendReset(profile: UUID) {
     let row = NSEntityDescription.insertNewObject(forEntityName: "ResetMarker", into: context)
@@ -698,7 +666,15 @@ final class RecordStore {
           handedness: Profile.Handedness(
             rawValue: row.value(forKey: "handedness") as? String ?? "") ?? .right,
           dailyGoal: Int(row.value(forKey: "dailyGoal") as? Int64 ?? 5),
-          penColor: (row.value(forKey: "penColor") as? String).flatMap(PenColor.init(rawValue:)))
+          penColor: (row.value(forKey: "penColor") as? String).flatMap(PenColor.init(rawValue:)),
+          settings: ChildSettings(
+            judgePreset: row.value(forKey: "judgePreset") as? String,
+            showsEndingHints: row.value(forKey: "showsEndingHints") as? Bool,
+            modelSpeed: row.value(forKey: "modelSpeed") as? String,
+            largeGrid: row.value(forKey: "largeGrid") as? Bool,
+            usesPressure: row.value(forKey: "usesPressure") as? Bool,
+            showsSubtitles: row.value(forKey: "showsSubtitles") as? Bool,
+            mainCharacter: row.value(forKey: "mainCharacter") as? String))
       }
   }
 
@@ -725,7 +701,23 @@ final class RecordStore {
     guard let rows = try? context.fetch(request) else { return .unreadable }
     let outcome = ProfileWrite.update(canRead: true, rowExists: !rows.isEmpty)
     guard let existing = rows.first, outcome == .updated else { return outcome }
+    // 設定の列には触らない。設定は `updateSettings` だけが書く（D227）。
     write(profile, to: existing)
+    return outcome
+  }
+
+  /// 子ごとの設定を、変えた項目だけ書く（D227）。`patch` の nil でない項目だけ、行の値と違うときに書く。
+  /// ほかの iPad が書いた新しい値を、古い写しで上書きしない（あとから書いた方が勝つ。D88）。
+  @discardableResult
+  func updateSettings(profile id: UUID, patch: ChildSettings) -> ProfileWriteOutcome {
+    guard canRead else { return .unreadable }
+    let request = NSFetchRequest<NSManagedObject>(entityName: "ProfileRow")
+    request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
+    guard let rows = try? context.fetch(request) else { return .unreadable }
+    let outcome = ProfileWrite.update(canRead: true, rowExists: !rows.isEmpty)
+    guard let existing = rows.first, outcome == .updated else { return outcome }
+    writeSettings(patch, to: existing)
+    save()
     return outcome
   }
 
@@ -736,12 +728,15 @@ final class RecordStore {
   func insert(_ profile: Profile) -> Bool {
     let existing = profileRow(profile.id)
     if let existing {
+      // 同じ行が もうあるときは、決めている設定だけ、違うときに書く（D227）。
+      writeSettings(profile.settings, to: existing)
       return write(profile, to: existing)
     } else {
       let row = NSEntityDescription.insertNewObject(forEntityName: "ProfileRow", into: context)
       row.setValue(profile.id, forKey: "id")
       row.setValue(Date(), forKey: "date")
       row.setValue(Self.dataVersion, forKey: "dataVersion")
+      writeSettings(profile.settings, to: row)
       return write(profile, to: row)
     }
   }
@@ -760,6 +755,22 @@ final class RecordStore {
     row.setValue(Int64(profile.dailyGoal), forKey: "dailyGoal")
     row.setValue(profile.penColor?.rawValue, forKey: "penColor")
     return save()
+  }
+
+  /// 設定の列を書く。nil の項目は書かない。行の値と同じなら書かない（D227）。
+  private func writeSettings(_ settings: ChildSettings, to row: NSManagedObject) {
+    func set(_ value: Any?, _ key: String) {
+      guard let value else { return }
+      if let current = row.value(forKey: key) as? NSObject, current.isEqual(value) { return }
+      row.setValue(value, forKey: key)
+    }
+    set(settings.judgePreset, "judgePreset")
+    set(settings.showsEndingHints, "showsEndingHints")
+    set(settings.modelSpeed, "modelSpeed")
+    set(settings.largeGrid, "largeGrid")
+    set(settings.usesPressure, "usesPressure")
+    set(settings.showsSubtitles, "showsSubtitles")
+    set(settings.mainCharacter, "mainCharacter")
   }
 
   /// プロフィールと、その子の記録・まちの物をすべて消す（取り返しのつかない操作。§5.3）。
@@ -894,7 +905,8 @@ final class RecordStore {
           attribute("word", .string), attribute("symbol", .string), attribute("kind", .string),
         ]),
       entity("ResetMarker", []),
-      // 子どもの「おねがい」（D160）。何をやりたがったか（`item`）と、押した日（`date`）。
+      // 子どもの「おねがい」（D160）。D228 で使わなくなった。iCloud の保存先から行は消せないので、
+      // 形だけ残す。読まないし、書かない（その子のデータを消すときの掃除だけする）。
       entity("WishRow", [attribute("item", .string)]),
       // おもちゃばこの「出した」「しまった」（D82・D185）。どの物か（`objectID`）と、どちらか（`action`）。
       entity("ToyBoxMoveRow", [attribute("objectID", .uuid), attribute("action", .string)]),
@@ -914,6 +926,12 @@ final class RecordStore {
           attribute("name", .string), attribute("honorific", .string), attribute("face", .string),
           attribute("handedness", .string), attribute("penColor", .string),
           attribute("dailyGoal", .integer64, optional: false, defaultValue: 5),
+          // 子ごとの練習の設定（D227）。足しただけで、どれも空でよい（CloudKit の決まり）。
+          // 空のときは、この iPad の前の全体の値、それも無ければ最初の値になる。
+          attribute("judgePreset", .string), attribute("showsEndingHints", .boolean),
+          attribute("modelSpeed", .string), attribute("largeGrid", .boolean),
+          attribute("usesPressure", .boolean), attribute("showsSubtitles", .boolean),
+          attribute("mainCharacter", .string),
         ]),
     ]
     return model

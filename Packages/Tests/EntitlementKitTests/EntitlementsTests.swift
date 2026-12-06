@@ -239,17 +239,6 @@ struct HiraganaWordLockTests {
     ])
     #expect(one.hiraganaWordsOpen)
   }
-
-  @Test("おねがいの記録の名前は、行き来できる")
-  func wishItem() {
-    #expect(LockTarget.hiraganaWords.wishItem == "hiraganaWords")
-    #expect(LockTarget.script(.katakana).wishItem == "katakana")
-    for target: LockTarget in [.hiraganaWords, .script(.katakana), .script(.abc)] {
-      #expect(LockTarget(wishItem: target.wishItem) == target)
-    }
-    #expect(LockTarget(wishItem: "hiragana") == nil)
-    #expect(LockTarget(wishItem: "あ") == nil)
-  }
 }
 
 @Suite("無料のことば（D223）")

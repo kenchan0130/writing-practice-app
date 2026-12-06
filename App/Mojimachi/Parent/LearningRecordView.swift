@@ -6,6 +6,8 @@ import SwiftUI
 /// 保護者向けの学習記録（D25・§3.8・D217）。ほかの子との比較や平均は出さない（D24）。
 /// 上に子の名前、数字の3タイル、地図は1つずつ切り替え、苦手な字・アルバムの順。
 struct LearningRecordView: View {
+  /// 見ている子（使っている子とは限らない。D227）。
+  var profileID: UUID
   private let store = ProgressStore.shared
   private let purchases = PurchaseStore.shared
   /// 「購入を見る」を押したとき（保護者用の画面が購入の項目へ移す）。
@@ -13,7 +15,14 @@ struct LearningRecordView: View {
   @State private var replaying: ReplayItem?
   @State private var script: KanaScript = .hiragana
 
-  private var log: LearningLog { store.log }
+  /// ほかの子を見ているときに、保存先から読んだ記録。
+  @State private var otherLog: (id: UUID, log: LearningLog)?
+
+  private var log: LearningLog {
+    if profileID == store.currentProfileID { return store.log }
+    if let otherLog, otherLog.id == profileID { return otherLog.log }
+    return LearningLog()
+  }
 
   var body: some View {
     List {
@@ -79,6 +88,12 @@ struct LearningRecordView: View {
     }
     .navigationTitle("学習記録")
     .parentDetailWidth()
+    // 見る子を変えたら、その子の記録を読む（使っている子は変えない）。
+    .task(id: profileID) {
+      if profileID != store.currentProfileID {
+        otherLog = (profileID, store.log(for: profileID))
+      }
+    }
     .sheet(item: $replaying) { replay in
       ReplaySheet(item: replay.weak) { replaying = nil }
         .presentationSizing(.form)
@@ -86,13 +101,17 @@ struct LearningRecordView: View {
     }
   }
 
-  /// どの子の記録か（いまの子）。
+  /// どの子の記録か（見ている子）。
   private var header: some View {
-    let name = store.currentProfile.map { store.parentLabel(of: $0) } ?? String(localized: "お子さま")
+    let name =
+      store.profiles.profile(profileID).map { store.parentLabel(of: $0) }
+      ?? String(localized: "お子さま")
+    let isCurrent = profileID == store.currentProfileID
     return Section {
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(.title3.weight(.semibold))
-        Text("いま使っている子の記録です").font(.subheadline).foregroundStyle(.secondary)
+        Text(isCurrent ? "いま使っている子の記録です" : "この子の記録です")
+          .font(.subheadline).foregroundStyle(.secondary)
       }
       .accessibilityElement(children: .combine)
     }

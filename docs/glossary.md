@@ -16,11 +16,11 @@
 | みる / なぞる / うすく / じぶんで | watch / trace / faint / on your own | 1文字の4ステップ |
 | はなまる / にじゅうまる / まる | flower circle / double circle / circle | ほめ方の3段階（D107） |
 | 保護者用の確認 | parent check | アプリの画面の言い方。審査用のメモでは parental gate と書く（D186） |
-| おとなのひとに おねがいする | ask a grown-up | |
+| おとなのひとへ | For Grown-ups | 鍵のカードのボタン（D228） |
 | おもちゃばこ | Toy Box | |
 | きせつ の はた | season flag | |
 | 保護者用の画面 | Parent Area | アプリの英語の画面の言い方（D186） |
-| 学習記録 / 子どもたち / 判定 / 購入 / 音と表示 / 学習記録の管理 / 安心のための設定 / サポート | Learning Record / Children / Judging / Purchases / Sound & Display / Manage Records / Safety Settings / Support | 保護者用の画面の8つの項目（D116・D186） |
+| 学習記録 / 子どもたち / 判定 / 購入 / 表示 / この iPad の音 / 学習記録の管理 / 安心のための設定 / サポート | Learning Record / Children / Judging / Purchases / Display / Sounds on This iPad / Manage Records / Safety Settings / Support | 保護者用の画面の項目（D116・D186・D227） |
 | はじめて / なれてきた / しっかり / きっちり | Starter / Getting there / Careful / Strict | 判定の段階（D22・D186） |
 | 呼び名 | nickname | |
 | 成長アルバム | Growth Album | 保護者用の画面の言い方（D157） |

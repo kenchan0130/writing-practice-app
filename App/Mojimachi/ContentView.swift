@@ -152,6 +152,8 @@ struct ContentView: View {
   @State private var showsParentSheet = false
   /// そのシートの中で、確認を通って保護者用の画面を出しているか。
   @State private var showsParentArea = false
+  /// 鍵のカードの「おとなのひとへ」から来たとき、開こうとしたもの（D228）。保護者用の画面が購入から始まる。
+  @State private var purchaseIntent: LockTarget?
   @Environment(\.scenePhase) private var scenePhase
   /// はじめての流れ（D23）。出していないときは nil。
   @State private var onboarding: OnboardingStage?
@@ -264,7 +266,7 @@ struct ContentView: View {
           id: "lock", dismissesOnBackdrop: true, closeIdentifier: "lockClose", sound: nil,
           onDismiss: { lock = nil }
         ) {
-          LockScreenView(request: request) { lock = nil }
+          LockScreenView(request: request) { askAdult(for: $0) }
         }
       } else {
         PopPresenter.shared.dismiss(id: "lock")
@@ -291,10 +293,11 @@ struct ContentView: View {
       onDismiss: {
         gateStore.send(.close)
         showsParentArea = false
+        purchaseIntent = nil
       }
     ) {
       ParentSheetView(
-        gateStore: gateStore, showsParentArea: $showsParentArea,
+        gateStore: gateStore, showsParentArea: $showsParentArea, purchaseIntent: purchaseIntent,
         onClose: { showsParentSheet = false })
     }
     .sheet(
@@ -340,6 +343,10 @@ struct ContentView: View {
         {
           let mask: UIInterfaceOrientationMask = name == "landscape" ? .landscapeRight : .portrait
           scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+        }
+        // 確かめ用: `-seedChildren YES` で、子を2人にする（保護者用の画面の、子を選ぶメニュー用）。
+        if UserDefaults.standard.bool(forKey: "seedChildren"), !store.isSyncRunning {
+          DebugSeed.children()
         }
         // 確かめ用: `-seedSamples YES` で見本の記録を入れる。iCloud の同期が動いているときは入れない
         // （本物のデータに混ざって iCloud に上がるため）。`-localOnlyStore YES` などと一緒に使う。
@@ -755,6 +762,17 @@ struct ContentView: View {
     } else {
       gateStore.send(.checkExpiry)
     }
+  }
+
+  /// 鍵のカードの「おとなのひとへ」（D228）。カードを閉じて、保護者用の確認（九九）を出す。
+  /// 前の確認がまだ有効でも、必ずもう一度聞く。通ったら購入の項目から始まる。
+  /// 戻る・まちがいのときは、何も出さずに子どもの画面へ戻る。
+  private func askAdult(for target: LockTarget) {
+    lock = nil
+    purchaseIntent = target
+    gateStore.send(.close)
+    showsParentArea = false
+    showsParentSheet = true
   }
 
   private func openParentArea() {

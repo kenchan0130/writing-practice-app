@@ -21,24 +21,6 @@ public enum LockTarget: Sendable, Hashable {
   case script(Script)
   /// 無料の30語のほかの、ひらがなのことば（どれか1つの購入で開く）。
   case hiraganaWords
-
-  /// 「おねがい」の記録に残す名前（`Wish.item`）。
-  public var wishItem: String {
-    switch self {
-    case .script(let script): script.rawValue
-    case .hiraganaWords: "hiraganaWords"
-    }
-  }
-
-  public init?(wishItem: String) {
-    if wishItem == "hiraganaWords" {
-      self = .hiraganaWords
-    } else if let script = Script(rawValue: wishItem), script != .hiragana {
-      self = .script(script)
-    } else {
-      return nil
-    }
-  }
 }
 
 /// 商品（M1。D91）。

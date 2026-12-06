@@ -26,16 +26,18 @@ extension View {
   }
 }
 
-/// 保護者用の画面の項目（D116・D217）。左の列の行になる。
+/// 保護者用の画面の項目（D116・D217・D227）。左の列の行になる。
+/// 「書く練習」「表示」は、見ている子の設定。「この iPad の音」は、iPad ぜんたいの設定。
 enum ParentPage: String, Hashable, CaseIterable {
-  case records, profiles, writing, sound, purchase, data, support
+  case records, profiles, writing, display, sound, purchase, data, support
 
   var title: LocalizedStringKey {
     switch self {
     case .records: "学習記録"
     case .profiles: "子どもたち"
     case .writing: "書く練習"
-    case .sound: "音と表示"
+    case .display: "表示"
+    case .sound: "この iPad の音"
     case .purchase: "購入"
     case .data: "データとプライバシー"
     case .support: "サポート"
@@ -47,6 +49,7 @@ enum ParentPage: String, Hashable, CaseIterable {
     case .records: "chart.bar.fill"
     case .profiles: "person.2.fill"
     case .writing: "pencil.and.scribble"
+    case .display: "captions.bubble.fill"
     case .sound: "speaker.wave.2.fill"
     case .purchase: "bag.fill"
     case .data: "hand.raised.fill"
@@ -58,7 +61,7 @@ enum ParentPage: String, Hashable, CaseIterable {
   var color: Color {
     switch self {
     case .records, .purchase: .blue
-    case .profiles, .writing, .sound: Theme.accent
+    case .profiles, .writing, .display, .sound: Theme.accent
     case .data: .green
     case .support: .gray
     }
@@ -99,18 +102,44 @@ struct ParentAreaView: View {
   var onClose: () -> Void
   /// 操作があったとき（確認の有効な時間を延ばす。D49）。
   var onActivity: () -> Void = {}
+  /// 子どもが鍵のカードから「おとなのひとへ」を押して来たとき、開こうとしたもの（D228）。
+  /// あれば、購入の項目から始めて、そのものを目立たせる。
+  var purchaseIntent: LockTarget?
   @Bindable private var store = ProgressStore.shared
-  @State private var selection: ParentPage? = {
+  @State private var selection: ParentPage?
+  /// 見ている子（D227）。使っている子（`currentProfileID`）は、ここでは変わらない。最初は使っている子。
+  @State private var viewedID: UUID
+  /// ほかの子を見ているときの、今週書いた字の数（描くたびに読み直さない）。
+  @State private var otherWeek: (id: UUID, characters: Int)?
+
+  init(
+    onClose: @escaping () -> Void, onActivity: @escaping () -> Void = {},
+    purchaseIntent: LockTarget? = nil
+  ) {
+    self.onClose = onClose
+    self.onActivity = onActivity
+    self.purchaseIntent = purchaseIntent
+    _viewedID = State(initialValue: ProgressStore.shared.currentProfileID)
+    _selection = State(
+      initialValue: purchaseIntent != nil ? .purchase : Self.debugPage ?? .records)
+  }
+
+  private static var debugPage: ParentPage? {
     #if DEBUG
-      // 確かめ用: `-openParent records`（profiles・writing・sound・purchase・data・support）で、その項目を開いた状態にする。
+      // 確かめ用: `-openParent records`（profiles・writing・display・sound・purchase・data・support）で、その項目を開いた状態にする。
       if let name = UserDefaults.standard.string(forKey: "openParent"),
         let page = ParentPage(rawValue: name)
       {
         return page
       }
     #endif
-    return .records
-  }()
+    return nil
+  }
+
+  /// 見ている子。消えていたら、使っている子に戻る（D227）。
+  private var viewed: UUID {
+    store.profiles.profile(viewedID) != nil ? viewedID : store.currentProfileID
+  }
 
   var body: some View {
     NavigationSplitView {
@@ -136,14 +165,13 @@ struct ParentAreaView: View {
   // MARK: - 左の列
 
   private var sidebar: some View {
-    let notices = wishNotices
-    return List(selection: $selection) {
+    List(selection: $selection) {
       Section { childHeader }
-      if !notices.isEmpty { wishSection(notices) }
       Section("見る") { row(.records) }
       Section("整える") {
         row(.profiles)
         row(.writing)
+        row(.display)
         row(.sound)
       }
       Section("そのほか") {
@@ -162,83 +190,67 @@ struct ParentAreaView: View {
     }
   }
 
-  /// いまの子の名前、今週書いた字の数。
+  /// 見ている子の名前、今週書いた字の数。子が2人以上なら、名前を押して見る子を選べる（D227）。
   private var childHeader: some View {
-    let name = store.currentProfile.map { store.parentLabel(of: $0) } ?? String(localized: "お子さま")
-    let week = store.log.thisWeek(now: Date(), calendar: .current)
+    let profile = store.profiles.profile(viewed)
+    let name = profile.map { store.parentLabel(of: $0) } ?? String(localized: "お子さま")
+    let weekCharacters: Int
+    if viewed == store.currentProfileID {
+      weekCharacters = store.log.thisWeek(now: Date(), calendar: .current).characters
+    } else {
+      weekCharacters = otherWeek?.id == viewed ? otherWeek?.characters ?? 0 : 0
+    }
     return VStack(alignment: .leading, spacing: 2) {
-      Text(name).font(.headline)
-      Text("今週 \(week.characters) 字 書きました").font(.subheadline).foregroundStyle(.secondary)
+      if store.profiles.profiles.count >= 2 {
+        Menu {
+          ForEach(store.profiles.profiles) { child in
+            Button {
+              viewedID = child.id
+              onActivity()
+            } label: {
+              let label = store.parentLabel(of: child)
+              if child.id == viewed {
+                Label(label, systemImage: "checkmark")
+              } else {
+                Text(label)
+              }
+            }
+          }
+        } label: {
+          HStack(spacing: 6) {
+            Text(name).font(.headline)
+            Image(systemName: "chevron.up.chevron.down")
+              .font(.footnote.weight(.semibold))
+          }
+        }
+        .accessibilityIdentifier("viewChildMenu")
+      } else {
+        Text(name).font(.headline)
+      }
+      Text("今週 \(weekCharacters) 字 書きました").font(.subheadline).foregroundStyle(.secondary)
     }
     .padding(.vertical, 4)
     .selectionDisabled()
-    .accessibilityElement(children: .combine)
+    .task(id: viewed) {
+      guard viewed != store.currentProfileID else { return }
+      let count = store.log(for: viewed).thisWeek(now: Date(), calendar: .current).characters
+      otherWeek = (viewed, count)
+    }
   }
 
   @ViewBuilder
   private func detail(_ page: ParentPage) -> some View {
     switch page {
-    case .records: LearningRecordView(onShowPurchase: { selection = .purchase })
+    case .records:
+      LearningRecordView(profileID: viewed, onShowPurchase: { selection = .purchase })
     case .profiles: ProfilesView()
-    case .writing: WritingSettingsView()
+    case .writing: WritingSettingsView(profileID: viewed)
+    case .display: DisplaySettingsView(profileID: viewed)
     case .sound: SoundDisplayView()
-    case .purchase: PurchaseView()
+    case .purchase: PurchaseView(intent: purchaseIntent)
     case .data: DataSettingsView()
     case .support: SupportView()
     }
-  }
-
-  // MARK: - おねがい
-
-  private var wishNotices: [WishNotice] {
-    store.wishNotices(isOwned: { item in
-      switch LockTarget(wishItem: item) {
-      case .script(let script): PurchaseStore.shared.entitlements.isUnlocked(script)
-      case .hiraganaWords: PurchaseStore.shared.entitlements.hiraganaWordsOpen
-      case nil: false
-      }
-    })
-  }
-
-  /// 子どもの「おねがい」のお知らせ（D54・D116・D160）。いつ押したか（最新の日）だけ出し、回数は出さない。
-  /// 行を押すと購入の画面へ。買ったら自動で消える。左へなぞって「確認した」でも消せる（D217）。通知は使わない。
-  private func wishSection(_ notices: [WishNotice]) -> some View {
-    Section {
-      ForEach(notices) { notice in
-        Button {
-          selection = .purchase
-        } label: {
-          Label(wishText(notice), systemImage: "heart.fill")
-            .foregroundStyle(.primary)
-            .symbolRenderingMode(.multicolor)
-        }
-        .accessibilityIdentifier("wishNotice")
-        .swipeActions(edge: .trailing) {
-          Button("確認した") { store.dismissWishes(profile: notice.profileID, item: notice.item) }
-            .tint(.gray)
-        }
-        .contextMenu {
-          Button("確認した", systemImage: "checkmark") {
-            store.dismissWishes(profile: notice.profileID, item: notice.item)
-          }
-        }
-      }
-    } header: {
-      Text("お子さまからのおねがい")
-    } footer: {
-      Text("お子さまが鍵のかかった文字を見て、おとなにおねがいしました。購入するかどうかは、保護者の方が決めてください。左へなぞると消せます。")
-    }
-  }
-
-  /// 「はなちゃんが、カタカナをやりたがっています（11月15日）」。日付だけ出し、回数や時刻は出さない。
-  private func wishText(_ notice: WishNotice) -> String {
-    let name =
-      store.profiles.profile(notice.profileID)?.displayName
-      .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    let who = name.isEmpty ? String(localized: "お子さま") : name
-    let item = LockTarget(wishItem: notice.item)?.wishTitle ?? notice.item
-    let date = notice.date.formatted(.dateTime.month().day())
-    return String(localized: "\(who)が、\(item)をやりたがっています（\(date)）")
   }
 }
 
@@ -247,12 +259,15 @@ struct ParentAreaView: View {
 struct ParentSheetView: View {
   let gateStore: StoreOf<ParentGateFeature>
   @Binding var showsParentArea: Bool
+  /// 鍵のカードから来たとき、開こうとしたもの（D228）。
+  var purchaseIntent: LockTarget?
   var onClose: () -> Void
 
   var body: some View {
     ZStack {
       if showsParentArea {
-        ParentAreaView(onClose: onClose, onActivity: { gateStore.send(.touched) })
+        ParentAreaView(
+          onClose: onClose, onActivity: { gateStore.send(.touched) }, purchaseIntent: purchaseIntent)
           .transition(.opacity)
       } else {
         ParentGateSheet(
