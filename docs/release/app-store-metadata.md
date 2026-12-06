@@ -302,7 +302,7 @@ App Store Connect の「App のプライバシー」。D73・D103・D124・D148 
 | 個人情報・端末の情報を第三者に送らない | 通信は Apple の部品だけ。例外は、クラッシュの情報（Sentry。端末の名前・ID は消し、送る文脈は許す項目だけ。D193）と、Google フォーム（保護者が任意に送る。フォームの URL には、調べるためにアプリの版と iPadOS の版だけを入れる。端末の ID・機種名は入れない。D193 で D183 を変更） | `FeedbackForm.swift`・`CrashReporting.swift` | OK。審査用のメモで説明する |
 | 外部リンクの前に保護者用の確認 | 5つのリンクはすべて保護者用の画面の中。入口は歯車の2秒長押し＋かけ算 | `SupportView.swift`・`ContentView.swift` | OK。ただし下の2点に注意 |
 | 購入の前に保護者用の確認 | 購入は保護者用の画面の「購入」だけ。子どもの画面に価格も購入ボタンもない | `PurchaseView.swift`・`LockScreenView` | OK。ただし下の2点に注意 |
-| 保護者用の確認が子どもに解けない | 漢数字の 九九のかけ算（3〜9 × 3〜9。D224）。3回まちがえると30秒待つ。iPad の確認が要るときは、それが通るまで開かない。子どもの切り替えに使ったあとはすぐ閉じる（D193） | `ParentGateKit` | OK |
+| 保護者用の確認が子どもに解けない | 数字で書いた 九九のかけ算（3〜9 × 3〜9。D224・D226）。3回まちがえると30秒待つ。iPad の確認が要るときは、それが通るまで開かない。子どもの切り替えに使ったあとはすぐ閉じる（D193） | `ParentGateKit` | OK |
 | 保護者用の画面の有効時間（5分）が守られる | 守られる（D183）。操作のたびに5分先へ延び、開いているあいだ1秒ごとと、アプリに戻ったときに確かめて閉じる | `ParentGateFeature.swift`・`ContentView.swift`・`ParentAreaView.swift`。テスト: `ParentGateFeatureTests`・`ParentAreaTimeoutUITests` | OK |
 | 権限（位置・カメラ・マイクなど）を求めない | 求めない | Info.plist | OK |
 | プッシュ通知で子どもを誘導しない | 通知は使わない。`remote-notification` は iCloud 同期の裏の更新のためだけ（許可の確認は出ない） | `Info-extra.plist` | OK。審査用のメモに書く |

@@ -4,21 +4,6 @@ import Testing
 
 @Suite("保護者用の確認")
 struct ParentGateTests {
-  @Test(
-    "漢数字は 1〜99 を正しく書く",
-    arguments: [
-      (6, "六"), (10, "十"), (12, "十二"), (14, "十四"), (19, "十九"), (20, "二十"), (37, "三十七"),
-      (99, "九十九"),
-    ])
-  func kanji(n: Int, expected: String) {
-    #expect(KanjiNumeral.string(n) == expected)
-  }
-
-  @Test("英語の数の言葉", arguments: [(6, "six"), (14, "fourteen"), (23, "twenty-three"), (40, "forty")])
-  func english(n: Int, expected: String) {
-    #expect(EnglishNumeral.string(n) == expected)
-  }
-
   @Test("問題はいつも 九九の 3〜9 × 3〜9（D224）")
   func questionRange() {
     for value in stride(from: 0.0, to: 1.0, by: 0.01) {
@@ -31,10 +16,10 @@ struct ParentGateTests {
 
   @Test("問題文の例")
   func questionText() {
-    let q = GateQuestion(left: 14, right: 6)
-    #expect(q.japanese == "十四かける六の答えを入力してください")
-    #expect(q.english == "Enter fourteen times six")
-    #expect(q.answer == 84)
+    let q = GateQuestion(left: 7, right: 9)
+    #expect(q.japanese == "7 × 9 の答えを入力してください")
+    #expect(q.english == "Enter the answer to 7 × 9")
+    #expect(q.answer == 63)
   }
 
   @Test("正しく答えると通り、5分間有効（D49）")

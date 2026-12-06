@@ -2,7 +2,7 @@ import ComposableArchitecture
 import ParentGateKit
 import SwiftUI
 
-/// 保護者用の確認（D49・D64）。漢数字のかけ算に答える。
+/// 保護者用の確認（D49・D64）。数字で書いた九九のかけ算に答える（D226）。
 /// 標準のシートの中の、設定アプリと同じ作りの画面（D217）。しくみは変えない。
 struct ParentGateSheet: View {
   let store: StoreOf<ParentGateFeature>
