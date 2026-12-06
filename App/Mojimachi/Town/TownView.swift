@@ -9,6 +9,8 @@ struct TownView: View {
   private let store = ProgressStore.shared
   @State private var scene: TownScene
   @State private var sceneShown = false
+  /// 1度 描き終えたか（描く前に止めると、見せたとき 空のままになる）。
+  @State private var drawn = false
 
   /// 「ことば」へ行く。何もない まちに出す案内の絵から呼ぶ（D219）。nil なら、案内は出さない。
   var onKotoba: (() -> Void)?
@@ -153,22 +155,25 @@ struct TownView: View {
 
   /// まちの絵（SpriteKit）。
   private func sceneView(size: CGSize) -> some View {
-    SpriteView(scene: scene, isPaused: !isActive)
+    SpriteView(scene: scene, isPaused: !isActive && drawn)
       // 大きさが決まって絵ができてから、ふわっと見せる（作っている途中を見せない。D222）。
       .opacity(sceneShown ? 1 : 0)
       .task {
         try? await Task.sleep(for: .milliseconds(120))
         withAnimation(Motion.fade) { sceneShown = true }
+        try? await Task.sleep(for: .milliseconds(300))
+        drawn = true
       }
       .onAppear {
-        scene.size = size
         #if DEBUG
           debugSeedTown(store)
         #endif
+        // 物・主人公・ステッカーを先に渡し、大きさは最後に渡す（大きさが決まると まちを作る。先だと 2回 作ってしまう。D230）。
         scene.setCharacter(store.mainCharacter)
         scene.show(board: store.board)
         scene.setApples(appleCount)
         startTreats()
+        scene.size = size
         if isActive { activate() }
       }
       .onChange(of: isActive) { _, active in

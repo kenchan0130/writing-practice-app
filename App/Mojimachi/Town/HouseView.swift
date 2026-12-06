@@ -15,6 +15,10 @@ struct HouseView: View {
   private let store = ProgressStore.shared
   @State private var scene = HouseScene()
   @State private var sceneShown = false
+  /// 1度 描き終えたか（描く前に止めると、見せたとき 空のままになる）。
+  @State private var drawn = false
+  /// 部屋を作って、絵を出したか。
+  @State private var ready = false
   @State private var stickerMode = false
   @State private var drag: StickerDrag?
   /// 部屋の絵の場所（`StickerTray.space` の座標）。
@@ -92,34 +96,53 @@ struct HouseView: View {
     .frame(width: size.width, height: size.height)
   }
 
+  /// 部屋を作って、絵を出す。物・主人公・ステッカーを先に渡し、大きさを最後に渡す（大きさが決まると作るので、2回 作らない）。
+  /// 絵（SpriteView）は、作ってから出す（出すと すぐ描くので、先に出すと 大きさが決まるたびに作り直す。D230）。
+  private func start(size: CGSize) {
+    guard !ready else { return }
+    #if DEBUG
+      debugSeedTown(store)
+    #endif
+    scene.onStickerPeel = { [store] id in store.removeSticker(id) }
+    scene.setCharacter(store.mainCharacter)
+    scene.show(store.board)
+    scene.setStickers(houseStickers)
+    scene.size = size
+    ready = true
+    #if DEBUG
+      // 確かめ用: `-toyBox YES` で、おもちゃばこを開いておく。
+      if UserDefaults.standard.bool(forKey: "toyBox") {
+        ToyBoxPresenter.show(groups: ShelfGroup.house)
+      }
+      // 確かめ用: `-houseStickerTray YES` で、ステッカーの入れ物を開いておく。
+      if UserDefaults.standard.bool(forKey: "houseStickerTray") { stickerMode = true }
+    #endif
+  }
+
   /// 部屋の絵（SpriteKit）。
   private func sceneView(size: CGSize) -> some View {
-    SpriteView(scene: scene, isPaused: !isActive)
-      // 大きさが決まって絵ができてから、ふわっと見せる（作っている途中を見せない。D222）。
-      .opacity(sceneShown ? 1 : 0)
-      .task {
-        try? await Task.sleep(for: .milliseconds(120))
-        withAnimation(Motion.fade) { sceneShown = true }
+    ZStack {
+      Color.clear
+      if ready {
+        SpriteView(scene: scene, isPaused: !isActive && drawn)
       }
-      .onAppear {
-        scene.size = size
-        #if DEBUG
-          debugSeedTown(store)
-        #endif
-        scene.setCharacter(store.mainCharacter)
-        scene.show(store.board)
-        scene.onStickerPeel = { [store] id in store.removeSticker(id) }
-        scene.setStickers(houseStickers)
-        #if DEBUG
-          // 確かめ用: `-toyBox YES` で、おもちゃばこを開いておく。
-          if UserDefaults.standard.bool(forKey: "toyBox") {
-            ToyBoxPresenter.show(groups: ShelfGroup.house)
-          }
-          // 確かめ用: `-houseStickerTray YES` で、ステッカーの入れ物を開いておく。
-          if UserDefaults.standard.bool(forKey: "houseStickerTray") { stickerMode = true }
-        #endif
-      }
-      .onDisappear { scene.onStickerPeel = nil }
+    }
+    // 大きさが決まって絵ができてから、ふわっと見せる（作っている途中を見せない。D222）。
+    .opacity(sceneShown ? 1 : 0)
+    .task {
+      // 見えていない いえは、まちが出てから作る（まちの はじまりを、重い作りで止めない。D230）。
+      if !isActive { try? await Task.sleep(for: .milliseconds(450)) }
+      start(size: size)
+      try? await Task.sleep(for: .milliseconds(120))
+      withAnimation(Motion.fade) { sceneShown = true }
+      try? await Task.sleep(for: .milliseconds(300))
+      drawn = true
+    }
+    .onDisappear { scene.onStickerPeel = nil }
+    .onChange(of: isActive) { _, active in
+      // 作る前に見えたら、待たずに作る。
+      if active { start(size: sceneFrame.width > 0 ? sceneFrame.size : size) }
+    }
       .onChange(of: store.placed) { scene.show(store.board) }
       .onChange(of: store.moves) { scene.show(store.board) }
       .onChange(of: store.mainCharacter) { _, character in scene.setCharacter(character) }
